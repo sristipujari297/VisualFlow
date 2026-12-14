@@ -7,6 +7,7 @@ import {
   Mail,
   Image,
   Play,
+  Hand,
   Crosshair,
   Settings,
   X,
@@ -34,6 +35,7 @@ const primaryNavItems: NavItem[] = [
 ];
 
 const secondaryNavItems: NavItem[] = [
+  { label: 'Gesture Lab', to: '/gesture-lab', icon: Hand },
   { label: 'Calibration', to: '/calibration', icon: Crosshair },
   { label: 'Settings', to: '/settings', icon: Settings },
 ];
