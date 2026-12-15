@@ -9,7 +9,7 @@ import {
   HandSide,
 } from './HandTypes';
 import { detectPalmPosture } from './PalmDetector';
-import { detectPinch } from './PinchDetector';
+import { PinchDetector } from './PinchDetector';
 import { detectPointing } from './PointingDetector';
 import { SwipeDetector } from './SwipeDetector';
 
@@ -19,10 +19,8 @@ interface HandSmoothingSlot {
   lastEmittedId: GestureId | null;
   lastEmittedAt: number;
   lastSeenAt: number;
-  seekHoldUntil: number;
 }
 
-const SEEK_SWIPE_LOCKOUT_MS = 450;
 const HISTORY_LENGTH = 4;
 const MIN_VOTES_FOR_STATIC = 2;
 const HAND_ABSENCE_GRACE_MS = 180;
@@ -41,7 +39,6 @@ function createEmptySlot(): HandSmoothingSlot {
     lastEmittedId: null,
     lastEmittedAt: 0,
     lastSeenAt: 0,
-    seekHoldUntil: 0,
   };
 }
 
@@ -52,6 +49,7 @@ function createEmptySlot(): HandSmoothingSlot {
  */
 export class GestureDetector {
   private swipeDetector = new SwipeDetector();
+  private pinchDetector = new PinchDetector();
   private slots: Record<HandSide, HandSmoothingSlot> = {
     Left: createEmptySlot(),
     Right: createEmptySlot(),
@@ -63,28 +61,18 @@ export class GestureDetector {
     landmarks: HandLandmarkPoint[],
     timestamp: number
   ): GestureMatch | null {
-    // Forward/Backward (V-sign) is a posture whose intended motion is horizontal;
-    // while it is held (plus a short lockout) the swipe detector must not run.
-    const posture = detectPalmPosture(landmarks);
-    const slot = this.slots[hand];
-    if (posture?.id === 'seek') {
-      slot.seekHoldUntil = timestamp + SEEK_SWIPE_LOCKOUT_MS;
-      this.swipeDetector.clearHand(hand);
-      return posture;
-    }
+    const posture = detectPalmPosture(landmarks, hand);
 
-    // 1. Dynamic swipe motion per hand (suppressed during seek lockout)
-    if (timestamp < slot.seekHoldUntil) {
-      this.swipeDetector.clearHand(hand);
-    } else {
+    // 1. Dynamic swipe motion per hand (ignore V-sign seek frames without wiping palm trajectory)
+    if (posture?.id !== 'seek') {
       const swipe = this.swipeDetector.detect(hand, landmarks, timestamp);
       if (swipe) {
         return swipe;
       }
     }
 
-    // 2. Pinch (Thumb + Index precision gesture)
-    const pinch = detectPinch(landmarks);
+    // 2. Pinch (Thumb + Index precision / zoom gesture)
+    const pinch = this.pinchDetector.detect(hand, landmarks);
     if (pinch) {
       return pinch;
     }
@@ -110,6 +98,7 @@ export class GestureDetector {
       if (slot.lastSeenAt > 0 && timestamp - slot.lastSeenAt > HAND_ABSENCE_GRACE_MS) {
         this.slots[side] = createEmptySlot();
         this.swipeDetector.clearHand(side);
+        this.pinchDetector.clearHand(side);
       }
       return null;
     }
@@ -160,9 +149,17 @@ export class GestureDetector {
             ? slot.confirmedGesture.confidence
             : 90;
 
+      const mappedAction =
+        rawMatch && rawMatch.id === bestId
+          ? rawMatch.mappedAction
+          : slot.confirmedGesture?.id === bestId
+            ? slot.confirmedGesture.mappedAction
+            : GESTURE_METADATA[bestId].mappedAction;
+
       slot.confirmedGesture = {
         id: bestId,
-        ...GESTURE_METADATA[bestId],
+        name: GESTURE_METADATA[bestId].name,
+        mappedAction,
         confidence,
       };
     } else if (slot.recentIds.every((id) => id === null)) {
@@ -263,6 +260,7 @@ export class GestureDetector {
     this.slots.Left = createEmptySlot();
     this.slots.Right = createEmptySlot();
     this.swipeDetector.resetAll();
+    this.pinchDetector.resetAll();
   }
 }
 

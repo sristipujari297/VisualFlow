@@ -26,6 +26,23 @@ export function detectPointing(
   }
 
   const palmScale = getPalmScale(landmarks);
+  const thumbToIndexMcp =
+    Math.hypot(
+      landmarks[4].x - landmarks[5].x,
+      landmarks[4].y - landmarks[5].y
+    ) / palmScale;
+  const thumbToMiddleMcp =
+    Math.hypot(
+      landmarks[4].x - landmarks[9].x,
+      landmarks[4].y - landmarks[9].y
+    ) / palmScale;
+
+  // Thumb must be folded toward the palm; an open thumb-index pinch has thumb extended outward.
+  const thumbFolded = thumbToMiddleMcp < 0.62 || thumbToIndexMcp < 0.56;
+  if (!thumbFolded) {
+    return null;
+  }
+
   const thumbIndexDist =
     Math.hypot(
       landmarks[4].x - landmarks[8].x,

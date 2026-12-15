@@ -1,4 +1,10 @@
-import { GESTURE_METADATA, GestureMatch, HandLandmarkPoint, LANDMARKS_PER_HAND } from './HandTypes';
+import {
+  GESTURE_METADATA,
+  GestureMatch,
+  HandLandmarkPoint,
+  HandSide,
+  LANDMARKS_PER_HAND,
+} from './HandTypes';
 
 function dist2D(a: HandLandmarkPoint, b: HandLandmarkPoint): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -18,7 +24,7 @@ export function isFingerExtended(
   const tipDist = dist2D(landmarks[tipIdx], wrist);
   const pipDist = dist2D(landmarks[pipIdx], wrist);
   const mcpDist = dist2D(landmarks[mcpIdx], wrist);
-  return tipDist > pipDist * 1.08 && tipDist > mcpDist * 1.18;
+  return tipDist > pipDist * 1.03 && tipDist > mcpDist * 1.10;
 }
 
 export function isFingerCurled(
@@ -44,7 +50,8 @@ export function isFingerCurled(
  * - Closed Fist ('pause')
  */
 export function detectPalmPosture(
-  landmarks: HandLandmarkPoint[]
+  landmarks: HandLandmarkPoint[],
+  hand?: HandSide
 ): GestureMatch | null {
   if (landmarks.length < LANDMARKS_PER_HAND) {
     return null;
@@ -66,8 +73,14 @@ export function detectPalmPosture(
   const thumbToMiddleMcp = dist2D(landmarks[4], landmarks[9]) / palmScale;
   const thumbExt = thumbOutDist > 0.58 && thumbToMiddleMcp > 0.55;
 
-  // 1. Open Palm: all 4 fingers extended + thumb open
-  if (indexExt && middleExt && ringExt && pinkyExt && thumbOutDist > 0.45) {
+  // 1. Open Palm: all 5 fingers extended (orientation-safe relative geometry for both Left & Right hands)
+  const thumbExtendedForPalm =
+    dist2D(landmarks[4], landmarks[17]) > dist2D(landmarks[3], landmarks[17]) &&
+    dist2D(landmarks[4], landmarks[2]) > dist2D(landmarks[3], landmarks[2]) &&
+    thumbToMiddleMcp > 0.42 &&
+    thumbOutDist > 0.36;
+
+  if (indexExt && middleExt && ringExt && pinkyExt && thumbExtendedForPalm) {
     const spread = dist2D(landmarks[8], landmarks[20]) / palmScale;
     const conf = Math.min(99, Math.round(86 + Math.min(spread, 1.3) * 9));
     return {
@@ -77,8 +90,17 @@ export function detectPalmPosture(
     };
   }
 
-  // 2. V-Sign -> Forward / Backward a Few Seconds: index & middle extended, ring & pinky curled
-  if (indexExt && middleExt && ringCurled && pinkyCurled) {
+  // 2. V-Sign -> Forward / Backward a Few Seconds: index & middle extended, ring & pinky curled, AND thumb folded
+  const leftThumbExtendedForSwipe =
+    dist2D(landmarks[4], landmarks[17]) > dist2D(landmarks[3], landmarks[17]) &&
+    dist2D(landmarks[4], landmarks[2]) > dist2D(landmarks[3], landmarks[2]) &&
+    thumbOutDist > 0.42 &&
+    thumbToMiddleMcp > 0.45;
+  const thumbFoldedForSeek =
+    hand === 'Left'
+      ? !leftThumbExtendedForSwipe
+      : !thumbExt && (thumbToMiddleMcp < 0.65 || thumbOutDist < 0.56);
+  if (indexExt && middleExt && ringCurled && pinkyCurled && thumbFoldedForSeek) {
     const vSpread = dist2D(landmarks[8], landmarks[12]) / palmScale;
     if (vSpread > 0.22) {
       const conf = Math.min(98, Math.round(85 + Math.min(vSpread, 0.9) * 14));
@@ -112,14 +134,17 @@ export function detectPalmPosture(
     };
   }
 
-  // 4. Closed Fist -> Pause: all 4 fingers curled and thumb not raised into thumbs-up
+  // 4. Closed Fist -> Pause: all 4 fingers curled and thumb folded across/near the palm (not Thumbs Up)
+  const thumbToRingMcp = dist2D(landmarks[4], landmarks[13]) / palmScale;
+  const thumbFoldedNearPalm = thumbToMiddleMcp < 0.95 || thumbToRingMcp < 0.95;
+
   if (
     indexCurled &&
     middleCurled &&
     ringCurled &&
     pinkyCurled &&
     !thumbPointingUp &&
-    thumbToMiddleMcp < 0.85
+    thumbFoldedNearPalm
   ) {
     return {
       id: 'pause',

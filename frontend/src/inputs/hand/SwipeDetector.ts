@@ -5,6 +5,7 @@ import {
   HandSide,
   LANDMARKS_PER_HAND,
 } from './HandTypes';
+import { getPalmScale, isFingerCurled, isFingerExtended } from './PalmDetector';
 
 interface TrajectorySample {
   screenX: number;
@@ -23,6 +24,28 @@ const COOLDOWN_MS = 680;
 const DISPLAY_HOLD_MS = 720;
 const MIN_DISPLACEMENT_X = 0.16;
 const MAX_VERTICAL_RATIO = 0.68;
+
+function isSwipePosture(landmarks: HandLandmarkPoint[]): boolean {
+  const palmScale = getPalmScale(landmarks);
+  const indexExt = isFingerExtended(landmarks, 5, 6, 8);
+  const middleExt = isFingerExtended(landmarks, 9, 10, 12);
+  const ringCurled = isFingerCurled(landmarks, 13, 14, 16);
+  const pinkyCurled = isFingerCurled(landmarks, 17, 18, 20);
+
+  const thumbOutDist =
+    Math.hypot(landmarks[4].x - landmarks[5].x, landmarks[4].y - landmarks[5].y) /
+    palmScale;
+  const thumbToMiddleMcp =
+    Math.hypot(landmarks[4].x - landmarks[9].x, landmarks[4].y - landmarks[9].y) /
+    palmScale;
+  const thumbExtended =
+    thumbOutDist > 0.42 &&
+    thumbToMiddleMcp > 0.45 &&
+    Math.hypot(landmarks[4].x - landmarks[2].x, landmarks[4].y - landmarks[2].y) >
+      Math.hypot(landmarks[3].x - landmarks[2].x, landmarks[3].y - landmarks[2].y);
+
+  return thumbExtended && indexExt && middleExt && ringCurled && pinkyCurled;
+}
 
 /**
  * Stateful swipe detector maintaining independent trajectory buffers for Left and Right hands.
@@ -43,6 +66,15 @@ export class SwipeDetector {
     }
 
     const state = this.states[hand];
+
+    if (!isSwipePosture(landmarks)) {
+      state.samples = [];
+      if (state.activeSwipe && timestamp < state.activeSwipe.expiresAt) {
+        return state.activeSwipe.match;
+      }
+      state.activeSwipe = null;
+      return null;
+    }
 
     // Use mirrored screen X (1 - rawX) so physical rightward motion = Swipe Right
     const anchorRawX = (landmarks[0].x + landmarks[9].x) * 0.5;
