@@ -4,5 +4,8 @@
   "scripts": {
     "dev:frontend": "npm --prefix frontend run dev",
     "build:frontend": "npm --prefix frontend run build"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.4.0"
   }
 }
