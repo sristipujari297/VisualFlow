@@ -72,7 +72,7 @@ export const GESTURE_METADATA: Record<
   'swipe-left': { name: 'Swipe Left', mappedAction: 'Previous' },
   pinch: { name: 'Pinch', mappedAction: 'Select / Zoom' },
   pointing: { name: 'Pointing Finger', mappedAction: 'Move Cursor' },
-  'open-palm': { name: 'Open Palm', mappedAction: 'Pause' },
+  'open-palm': { name: 'Open Palm', mappedAction: 'Click' },
   seek: {
     name: 'Forward / Backward a Few Seconds',
     mappedAction: 'Seek (± a few seconds)',

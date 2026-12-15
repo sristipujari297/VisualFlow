@@ -29,7 +29,6 @@ const DUPLICATE_EVENT_COOLDOWN_MS = 850;
 const CONFLICTING_PAIRS: ReadonlyArray<readonly [GestureId, GestureId, string]> = [
   ['swipe-left', 'swipe-right', 'Conflicting swipe directions (Previous vs Next)'],
   ['play', 'pause', 'Conflicting media commands (Play vs Pause)'],
-  ['play', 'open-palm', 'Conflicting commands (Play vs Open Palm Pause)'],
 ];
 
 function createEmptySlot(): HandSmoothingSlot {

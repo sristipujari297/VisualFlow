@@ -9,6 +9,7 @@ import {
   HandDetectionFrame,
   HandGestureEvent,
 } from '../inputs/hand/HandTypes';
+import { VirtualCursor, VirtualCursorState } from '../inputs/hand/VirtualCursor';
 
 export interface UseHandTrackingResult {
   videoRef: React.RefObject<HTMLVideoElement>;
@@ -29,6 +30,7 @@ export interface UseHandTrackingResult {
   conflictReason: string | null;
   recentEvents: HandGestureEvent[];
   recognisedGestures: Set<GestureId>;
+  cursor: VirtualCursorState;
 }
 
 export function useHandTracking(enabled = true): UseHandTrackingResult {
@@ -42,6 +44,13 @@ export function useHandTracking(enabled = true): UseHandTrackingResult {
   } = useCamera({ enabled });
 
   const trackerRef = useRef<HandTracker | null>(null);
+  const cursorRef = useRef<VirtualCursor>(new VirtualCursor());
+  const [cursor, setCursor] = useState<VirtualCursorState>({
+    x: 0,
+    y: 0,
+    visible: false,
+    activeHand: null,
+  });
   const [isModelLoading, setIsModelLoading] = useState<boolean>(false);
   const [modelError, setModelError] = useState<string | null>(null);
   const [frame, setFrame] = useState<HandDetectionFrame>(
@@ -76,6 +85,13 @@ export function useHandTracking(enabled = true): UseHandTrackingResult {
         tracker.start(videoEl, (nextFrame) => {
           if (cancelled) return;
           setFrame(nextFrame);
+          setCursor(
+            cursorRef.current.update(
+              nextFrame.leftHand,
+              nextFrame.rightHand,
+              nextFrame.timestamp
+            )
+          );
 
           if (nextFrame.events.length > 0) {
             const validEvents = nextFrame.events.filter(
@@ -115,6 +131,8 @@ export function useHandTracking(enabled = true): UseHandTrackingResult {
       cancelled = true;
       tracker.stop();
       trackerRef.current = null;
+      cursorRef.current.reset();
+      setCursor({ x: 0, y: 0, visible: false, activeHand: null });
       setFrame(EMPTY_HAND_DETECTION_FRAME);
     };
   }, [isCameraOn, isVideoReady, videoRef]);
@@ -138,6 +156,7 @@ export function useHandTracking(enabled = true): UseHandTrackingResult {
     conflictReason: frame.conflictReason,
     recentEvents,
     recognisedGestures,
+    cursor,
   };
 }
 

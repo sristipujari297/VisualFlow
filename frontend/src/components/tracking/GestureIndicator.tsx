@@ -62,7 +62,7 @@ const GESTURE_TEST_ROWS: GestureTestRow[] = [
   {
     id: 'open-palm',
     gesture: 'Open Palm',
-    mappedAction: 'Pause',
+    mappedAction: 'Click Cursor',
     confidence: 97,
     status: 'Recognised',
   },
@@ -217,6 +217,7 @@ export const GestureIndicator: React.FC = () => {
     hasConflict,
     conflictReason,
     recognisedGestures,
+    cursor,
   } = tracking;
 
   const [selectedRow, setSelectedRow] = useState<GestureTestRow | null>(null);
@@ -330,6 +331,18 @@ export const GestureIndicator: React.FC = () => {
 
   return (
     <div className="pb-6">
+      {/* Virtual Cursor overlay driven by Pointing Finger landmark 8 */}
+      {cursor.visible && (
+        <div
+          aria-hidden="true"
+          style={{
+            transform: `translate3d(${cursor.x - 14}px, ${cursor.y - 14}px, 0)`,
+          }}
+          className="pointer-events-none fixed left-0 top-0 z-50 flex h-7 w-7 items-center justify-center rounded-full border-2 border-burgundy bg-blush/50 shadow-pill transition-transform duration-75 ease-out"
+        >
+          <span className="h-2.5 w-2.5 rounded-full bg-burgundy" />
+        </div>
+      )}
       {/* Page Header */}
       <header className="mb-5 flex flex-col gap-3 lg:pr-44">
         <div className="flex items-start gap-4 sm:items-center">
