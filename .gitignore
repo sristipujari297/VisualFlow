@@ -1,0 +1,27 @@
+# Node.js dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Python generated files
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Log files
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
