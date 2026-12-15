@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   Crosshair,
@@ -7,6 +8,8 @@ import {
   Layers,
   ThumbsUp,
 } from 'lucide-react';
+import { useHandTracking } from '../../hooks/useHandTracking';
+import { DetectedHand, HandSide } from '../../inputs/hand/HandTypes';
 import { CameraPreview } from './CameraPreview';
 
 type GestureKey =
@@ -206,8 +209,124 @@ const GestureGlyph: React.FC<{ type: GestureKey; className?: string }> = ({
 };
 
 export const GestureIndicator: React.FC = () => {
-  const [selectedRow, setSelectedRow] = useState<GestureTestRow>(GESTURE_TEST_ROWS[0]);
+  const tracking = useHandTracking();
+  const {
+    leftHand,
+    rightHand,
+    handCount,
+    hasConflict,
+    conflictReason,
+    recognisedGestures,
+  } = tracking;
+
+  const [selectedRow, setSelectedRow] = useState<GestureTestRow | null>(null);
   const [calibrationNotice, setCalibrationNotice] = useState<boolean>(false);
+
+  const renderHandRecognitionSlot = (
+    side: HandSide,
+    detectedHand: DetectedHand | null
+  ) => {
+    const liveGesture = detectedHand?.gesture ?? null;
+    // Allow clicking a test row to preview when no hands are currently in view
+    const previewFallback =
+      handCount === 0 && selectedRow && side === 'Right'
+        ? {
+            id: selectedRow.id,
+            name: selectedRow.gesture,
+            mappedAction: selectedRow.mappedAction,
+            confidence: selectedRow.confidence,
+          }
+        : null;
+
+    const activeMatch = liveGesture ?? previewFallback;
+    const isHandPresent = Boolean(detectedHand);
+    const isPreviewMode = !liveGesture && Boolean(previewFallback);
+
+    return (
+      <div
+        key={side}
+        className={`flex flex-col justify-between rounded-[16px] border p-3.5 transition-colors ${
+          liveGesture
+            ? 'border-rose/35 bg-[#FDF9FB]'
+            : 'border-line/65 bg-[#FAF7FA]'
+        }`}
+      >
+        {/* Slot Header: Left Hand / Right Hand + Presence */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[12.5px] font-semibold uppercase tracking-wide text-ink/80">
+            {side} Hand
+          </span>
+          {isHandPresent ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCEFE2] px-2.5 py-0.5 text-[11px] font-medium text-[#1F7A39]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#229A47]" />
+              {liveGesture ? 'Recognised' : 'Tracking'}
+            </span>
+          ) : isPreviewMode ? (
+            <span className="inline-flex items-center rounded-full bg-blush/70 px-2.5 py-0.5 text-[11px] font-medium text-burgundy">
+              Preview
+            </span>
+          ) : (
+            <span className="inline-flex items-center rounded-full bg-[#EFEBF4] px-2.5 py-0.5 text-[11px] font-medium text-muted">
+              Not in view
+            </span>
+          )}
+        </div>
+
+        {/* Detected Gesture + Confidence */}
+        {activeMatch ? (
+          <div className="mt-2.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <GestureGlyph
+                  type={activeMatch.id}
+                  className="h-6 w-6 shrink-0 text-burgundy"
+                />
+                <span className="truncate font-serif text-[16.5px] font-semibold leading-snug text-burgundy">
+                  {activeMatch.name}
+                </span>
+              </div>
+              <span className="shrink-0 text-[15px] font-bold text-burgundy">
+                {activeMatch.confidence}%
+              </span>
+            </div>
+
+            <div
+              className="h-2 w-full overflow-hidden rounded-full bg-[#EADCE3]"
+              role="progressbar"
+              aria-valuenow={activeMatch.confidence}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`${side} hand gesture confidence`}
+            >
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#9B2449] to-burgundy transition-all duration-200"
+                style={{ width: `${activeMatch.confidence}%` }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-[12px] font-medium text-muted">Action</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5DCE4] px-3 py-0.5 text-[12px] font-semibold text-burgundy">
+                <span className="truncate">{activeMatch.mappedAction}</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2.1} />
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-3 flex flex-col justify-between gap-2 py-1">
+            <p className="font-serif text-[15px] font-medium text-muted/85">
+              {isHandPresent ? 'Waiting for gesture…' : 'Show hand to camera'}
+            </p>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[#ECE6F0]" />
+            <div className="flex items-center justify-between text-[12px] text-muted/75">
+              <span>Confidence: 0%</span>
+              <span>No active action</span>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="pb-6">
@@ -229,11 +348,11 @@ export const GestureIndicator: React.FC = () => {
         </div>
       </header>
 
-      {/* Top Grid: 1. Camera Preview + 2. Live Recognition */}
+      {/* Top Grid: 1. Camera Preview + 2. Live Recognition (Simultaneous Left & Right Hand) */}
       <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12">
         {/* 1. Camera Preview (Left ~7 cols) */}
         <div className="xl:col-span-7">
-          <CameraPreview />
+          <CameraPreview tracking={tracking} />
         </div>
 
         {/* 2. Live Recognition (Right ~5 cols) */}
@@ -241,63 +360,38 @@ export const GestureIndicator: React.FC = () => {
           aria-label="Live Recognition"
           className="flex flex-col justify-between rounded-[24px] border border-white/85 bg-card/95 p-5 shadow-soft xl:col-span-5"
         >
-          <div className="mb-3.5 flex items-center gap-2.5">
-            <WaveformPulseIcon />
-            <h2 className="font-serif text-[20px] font-semibold text-ink sm:text-[21px]">
-              Live Recognition
-            </h2>
-          </div>
-
-          {/* Detected Gesture & Confidence Split Box */}
-          <div className="grid grid-cols-1 gap-4 rounded-[18px] border border-line/65 bg-[#FAF7FA] p-4 sm:grid-cols-12">
-            {/* Detected Gesture */}
-            <div className="flex flex-col justify-between sm:col-span-6">
-              <span className="text-[13px] font-medium text-ink/80">
-                Detected gesture
-              </span>
-              <div className="mt-2.5 flex items-center gap-2.5">
-                <GestureGlyph
-                  type={selectedRow.id}
-                  className="h-7 w-7 shrink-0 text-burgundy"
-                />
-                <span className="font-serif text-[20px] font-semibold leading-tight text-burgundy sm:text-[22px]">
-                  {selectedRow.gesture}
-                </span>
-              </div>
+          <div className="mb-3 flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <WaveformPulseIcon />
+              <h2 className="font-serif text-[20px] font-semibold text-ink sm:text-[21px]">
+                Live Recognition
+              </h2>
             </div>
 
-            {/* Confidence + Progress Bar */}
-            <div className="flex flex-col justify-between border-t border-line/70 pt-3 sm:col-span-6 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
-              <span className="text-[13px] font-medium text-ink/80">Confidence</span>
-              <div className="mt-1.5">
-                <span className="text-[22px] font-bold leading-none text-burgundy">
-                  {selectedRow.confidence}%
-                </span>
-                <div
-                  className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-[#EADCE3]"
-                  role="progressbar"
-                  aria-valuenow={selectedRow.confidence}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label="Gesture recognition confidence"
-                >
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#9B2449] to-burgundy transition-all duration-300"
-                    style={{ width: `${selectedRow.confidence}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Mapped Action Row */}
-          <div className="mt-3.5 flex items-center justify-between gap-3 rounded-[16px] border border-line/60 bg-[#FAF7FA] px-4 py-3">
-            <span className="text-[14px] font-semibold text-ink">Mapped action</span>
-
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#F5DCE4] px-4 py-1.5 text-[14px] font-semibold text-burgundy">
-              <span>{selectedRow.mappedAction}</span>
-              <ArrowRight className="h-4 w-4" strokeWidth={2.1} />
+            <span className="rounded-full bg-[#F3E9F0] px-3 py-1 text-[12px] font-medium text-burgundy">
+              {handCount === 2
+                ? 'Dual-Hand Active'
+                : handCount === 1
+                  ? 'Single-Hand Active'
+                  : 'Ready (Up to 2 Hands)'}
             </span>
+          </div>
+
+          {/* Conflict Prevention Alert when Left & Right hands perform opposing commands */}
+          {hasConflict && conflictReason && (
+            <div
+              role="status"
+              className="mb-3 flex items-center gap-2 rounded-xl border border-rose/30 bg-[#FADDE5] px-3 py-2 text-[12px] font-medium text-burgundy"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 text-burgundy" />
+              <span>{conflictReason} — higher confidence kept.</span>
+            </div>
+          )}
+
+          {/* Independent Left Hand & Right Hand Recognition Cards */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {renderHandRecognitionSlot('Left', leftHand)}
+            {renderHandRecognitionSlot('Right', rightHand)}
           </div>
         </section>
       </div>
@@ -307,7 +401,7 @@ export const GestureIndicator: React.FC = () => {
         aria-label="Gesture Tests"
         className="mt-5 rounded-[26px] border border-white/85 bg-card/95 p-5 shadow-soft sm:p-6"
       >
-        <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Layers className="h-6 w-6 text-burgundy" strokeWidth={1.85} />
             <h2 className="font-serif text-[21px] font-semibold text-ink sm:text-[23px]">
@@ -328,7 +422,11 @@ export const GestureIndicator: React.FC = () => {
         {/* 8 Gesture Test Rows */}
         <div className="space-y-2" role="table" aria-label="Recognised gesture tests">
           {GESTURE_TEST_ROWS.map((row) => {
-            const isSelected = selectedRow.id === row.id;
+            const leftActive = leftHand?.gesture?.id === row.id;
+            const rightActive = rightHand?.gesture?.id === row.id;
+            const isLiveNow = leftActive || rightActive;
+            const wasTested = recognisedGestures.has(row.id);
+            const isSelected = selectedRow?.id === row.id;
 
             return (
               <div
@@ -343,13 +441,15 @@ export const GestureIndicator: React.FC = () => {
                   }
                 }}
                 className={`grid cursor-pointer grid-cols-1 items-center gap-2.5 rounded-[14px] border px-4 py-2.5 transition-colors sm:grid-cols-12 sm:px-5 ${
-                  isSelected
-                    ? 'border-rose/35 bg-[#FDF9FB]'
-                    : 'border-line/65 bg-[#FCFBFD] hover:border-rose/25 hover:bg-white'
+                  isLiveNow
+                    ? 'border-burgundy/45 bg-blush/35 shadow-tile'
+                    : isSelected
+                      ? 'border-rose/35 bg-[#FDF9FB]'
+                      : 'border-line/65 bg-[#FCFBFD] hover:border-rose/25 hover:bg-white'
                 }`}
               >
                 {/* Gesture Icon + Name */}
-                <div role="cell" className="flex items-center gap-4 sm:col-span-6">
+                <div role="cell" className="flex items-center gap-4 sm:col-span-5">
                   <span className="flex h-8 w-9 shrink-0 items-center justify-center text-burgundy">
                     <GestureGlyph type={row.id} className="h-7 w-7 text-burgundy" />
                   </span>
@@ -366,14 +466,31 @@ export const GestureIndicator: React.FC = () => {
                   {row.mappedAction}
                 </div>
 
-                {/* Recognised Green Pill */}
+                {/* Live Hand Tag + Recognised Pill */}
                 <div
                   role="cell"
-                  className="flex items-center justify-start sm:col-span-2 sm:justify-end"
+                  className="flex flex-wrap items-center justify-start gap-2 sm:col-span-3 sm:justify-end"
                 >
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCEFE2] px-4 py-1 text-[12.5px] font-medium text-[#1F7A39]">
+                  {leftActive && (
+                    <span className="rounded-full bg-burgundy px-2.5 py-0.5 text-[11.5px] font-medium text-white">
+                      Left
+                    </span>
+                  )}
+                  {rightActive && (
+                    <span className="rounded-full bg-rose px-2.5 py-0.5 text-[11.5px] font-medium text-white">
+                      Right
+                    </span>
+                  )}
+
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1 text-[12.5px] font-medium ${
+                      isLiveNow || wasTested
+                        ? 'bg-[#DCEFE2] text-[#1F7A39]'
+                        : 'bg-[#DCEFE2]/75 text-[#1F7A39]'
+                    }`}
+                  >
                     <Check className="h-3.5 w-3.5" strokeWidth={2.3} />
-                    {row.status}
+                    {isLiveNow ? 'Active' : row.status}
                   </span>
                 </div>
               </div>
