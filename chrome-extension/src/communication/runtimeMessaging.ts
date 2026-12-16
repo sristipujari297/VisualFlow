@@ -5,6 +5,7 @@ import {
   DEFAULT_SETTINGS_URL,
   ExtensionControlState,
   ExtensionRuntimeMessage,
+  FloatingWindowStatusResult,
 } from './messageTypes';
 
 const LOCAL_FALLBACK_KEY = 'visualflow_extension_state';
@@ -150,6 +151,31 @@ export async function openVisualFlowUrl(targetUrl: string): Promise<void> {
   }
 
   window.open(targetUrl, '_blank', 'noopener,noreferrer');
+}
+
+export async function getFloatingWindowStatus(): Promise<FloatingWindowStatusResult> {
+  const result = await sendRuntimeMessage<FloatingWindowStatusResult>({
+    type: 'VF_GET_FLOATING_WINDOW_STATUS',
+  });
+  return result ?? { success: false, open: false };
+}
+
+export async function toggleFloatingControlWindow(
+  currentlyOpen: boolean,
+  dashboardUrl = DEFAULT_DASHBOARD_URL
+): Promise<FloatingWindowStatusResult> {
+  if (currentlyOpen) {
+    const res = await sendRuntimeMessage<FloatingWindowStatusResult>({
+      type: 'VF_CLOSE_FLOATING_WINDOW',
+    });
+    return res ?? { success: true, open: false };
+  }
+
+  const res = await sendRuntimeMessage<FloatingWindowStatusResult>({
+    type: 'VF_OPEN_FLOATING_WINDOW',
+    dashboardOrigin: dashboardUrl,
+  });
+  return res ?? { success: false, open: false };
 }
 
 export function openVisualFlowDashboard(dashboardUrl = DEFAULT_DASHBOARD_URL): Promise<void> {

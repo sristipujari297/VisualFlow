@@ -23,7 +23,9 @@ const WINDOW_MS = 320;
 const COOLDOWN_MS = 680;
 const DISPLAY_HOLD_MS = 720;
 const MIN_DISPLACEMENT_X = 0.16;
+const MIN_DISPLACEMENT_Y = 0.15;
 const MAX_VERTICAL_RATIO = 0.68;
+const MAX_HORIZONTAL_RATIO = 0.68;
 
 function isSwipePosture(landmarks: HandLandmarkPoint[]): boolean {
   const palmScale = getPalmScale(landmarks);
@@ -95,12 +97,34 @@ export class SwipeDetector {
 
       if (dt >= 70) {
         const dx = last.screenX - first.screenX;
-        const dy = Math.abs(last.screenY - first.screenY);
+        const dy = last.screenY - first.screenY;
         const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
 
-        if (absDx >= MIN_DISPLACEMENT_X && dy <= absDx * MAX_VERTICAL_RATIO) {
+        if (absDx >= MIN_DISPLACEMENT_X && absDy <= absDx * MAX_VERTICAL_RATIO) {
           const id = dx > 0 ? 'swipe-right' : 'swipe-left';
           const speedScore = Math.min(1, absDx / 0.34);
+          const confidence = Math.min(99, Math.round(86 + speedScore * 12));
+
+          const match: GestureMatch = {
+            id,
+            ...GESTURE_METADATA[id],
+            confidence,
+          };
+
+          state.cooldownUntil = timestamp + COOLDOWN_MS;
+          state.activeSwipe = {
+            match,
+            expiresAt: timestamp + DISPLAY_HOLD_MS,
+          };
+          state.samples = [];
+          return match;
+        }
+
+        // Vertical motion (screenY decreases when moving upward, increases when moving downward)
+        if (absDy >= MIN_DISPLACEMENT_Y && absDx <= absDy * MAX_HORIZONTAL_RATIO) {
+          const id = dy < 0 ? 'swipe-up' : 'swipe-down';
+          const speedScore = Math.min(1, absDy / 0.32);
           const confidence = Math.min(99, Math.round(86 + speedScore * 12));
 
           const match: GestureMatch = {

@@ -106,7 +106,13 @@ export const BrowserStatus: React.FC<BrowserStatusProps> = ({
           <div className="flex flex-wrap items-center gap-3 sm:gap-4">
             <span className="inline-flex items-center gap-2 rounded-full bg-[#DCEEE0] px-3.5 py-1.5 text-[13px] font-medium text-[#216E39]">
               <span className="h-2 w-2 rounded-full bg-[#228B44]" aria-hidden="true" />
-              {isConnected ? 'Connected' : 'Standby'}
+              {!isConnected
+                ? 'Standby'
+                : !liveControlEnabled
+                  ? 'Control Off'
+                  : isPaused
+                    ? 'Paused'
+                    : 'Connected'}
             </span>
 
             <span className="hidden h-6 w-px bg-line sm:inline-block" aria-hidden="true" />
@@ -177,7 +183,7 @@ export const BrowserStatus: React.FC<BrowserStatusProps> = ({
           </div>
 
           <span className="inline-flex items-center rounded-full bg-[#E8DDE8] px-4 py-1 text-[13.5px] font-medium text-ink">
-            {isPaused || !liveControlEnabled ? 'Paused' : currentGesture}
+            {currentGesture}
           </span>
         </div>
 

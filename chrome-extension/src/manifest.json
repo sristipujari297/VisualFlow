@@ -1,14 +1,23 @@
+
 {
   "manifest_version": 3,
   "name": "VisualFlow Browser Controller",
   "version": "0.1.0",
   "description": "Control. Navigate. Effortlessly. Hands-free Chrome control powered by VisualFlow.",
-  "permissions": ["storage", "tabs"],
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting"
+  ],
   "host_permissions": [
     "http://localhost:5173/*",
     "http://127.0.0.1:5173/*",
     "http://localhost:3000/*",
     "http://127.0.0.1:3000/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
   ],
   "action": {
     "default_title": "VisualFlow",
@@ -26,7 +35,9 @@
         "http://localhost:3000/*",
         "http://127.0.0.1:3000/*"
       ],
-      "js": ["communication/websiteBridge.js"],
+      "js": [
+        "communication/websiteBridge.js"
+      ],
       "run_at": "document_idle"
     }
   ]

@@ -1,16 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
+  CheckCircle2,
   Copy,
   Hand,
   LucideIcon,
+  MousePointerClick,
   Pause,
   Play,
   Plus,
   Pointer,
+  Search,
+  AlertCircle,
   X,
 } from 'lucide-react';
+import type { ClickableElementInfo } from '../../../services/extensionBridge';
 
 export interface QuickActionItem {
   id: 'back' | 'forward' | 'new-tab' | 'close-tab' | 'switch-tab';
@@ -19,7 +26,7 @@ export interface QuickActionItem {
   icon: LucideIcon;
 }
 
-export const QUICK_BROWSER_ACTIONS: QuickActionItem[] = [
+const QUICK_BROWSER_ACTIONS: QuickActionItem[] = [
   {
     id: 'back',
     label: 'Back',
@@ -51,27 +58,6 @@ export const QUICK_BROWSER_ACTIONS: QuickActionItem[] = [
     icon: Copy,
   },
 ];
-
-interface PinchGestureIconProps {
-  className?: string;
-}
-
-const PinchGestureIcon: React.FC<PinchGestureIconProps> = ({ className = 'h-5 w-5' }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.75"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M8.5 14.5c-1.8-1.4-2.3-3.9-.9-5.7 1.2-1.6 3.5-2.1 5.3-1.1l3.6 2c1.4.8 2 2.5 1.4 4l-1.3 3.3c-.6 1.5-2.1 2.5-3.7 2.5H10c-1.5 0-2.8-.9-3.3-2.3" />
-    <circle cx="14.5" cy="11.5" r="1" fill="currentColor" stroke="none" />
-    <circle cx="11.5" cy="13.5" r="1" fill="currentColor" stroke="none" />
-  </svg>
-);
 
 interface QuickActionsCardProps {
   selectedActionId: string | null;
@@ -139,23 +125,23 @@ interface GestureShortcutRow {
 
 const GESTURE_SHORTCUTS: GestureShortcutRow[] = [
   {
-    name: 'Swipe Right',
-    description: 'Next tab / Forward',
+    name: 'Swipe Up / Down',
+    description: 'Scroll up / down',
+    renderIcon: () => <ArrowUp className="h-5 w-5" strokeWidth={1.85} />,
+  },
+  {
+    name: 'Swipe Left / Right',
+    description: 'Browser Back / Forward',
     renderIcon: () => <ArrowRight className="h-5 w-5" strokeWidth={1.85} />,
   },
   {
-    name: 'Swipe Left',
-    description: 'Previous tab / Back',
-    renderIcon: () => <ArrowLeft className="h-5 w-5" strokeWidth={1.85} />,
-  },
-  {
-    name: 'Pinch',
-    description: 'Click / Select',
-    renderIcon: () => <PinchGestureIcon className="h-5 w-5" />,
+    name: 'Thumbs Up / Fist',
+    description: 'Play / Pause video',
+    renderIcon: () => <Play className="h-5 w-5" strokeWidth={1.85} />,
   },
   {
     name: 'Point',
-    description: 'Move cursor',
+    description: 'Move cursor & hold to click / select',
     renderIcon: () => <Pointer className="h-5 w-5" strokeWidth={1.8} />,
   },
   {
@@ -236,9 +222,221 @@ export const GestureShortcutsPanel: React.FC<GestureShortcutsPanelProps> = ({
   );
 };
 
+export interface WebpageInteractionCardProps {
+  disabled?: boolean;
+  extensionInstalled: boolean;
+  isConnected: boolean;
+  clickableElements: ClickableElementInfo[];
+  feedback: { type: 'success' | 'error' | 'info'; text: string } | null;
+  onGetClickableElements: () => void;
+  onScrollUp: () => void;
+  onScrollDown: () => void;
+  onClickElementByIndex: (index: number) => void;
+}
+
+export const WebpageInteractionCard: React.FC<WebpageInteractionCardProps> = ({
+  disabled = false,
+  extensionInstalled,
+  isConnected,
+  clickableElements,
+  feedback,
+  onGetClickableElements,
+  onScrollUp,
+  onScrollDown,
+  onClickElementByIndex,
+}) => {
+  const [indexInput, setIndexInput] = useState('0');
+
+  const parsedIndex = Number(indexInput);
+  const isValidIndex =
+    indexInput.trim() !== '' &&
+    Number.isInteger(parsedIndex) &&
+    parsedIndex >= 0;
+
+  const connectionHint = !extensionInstalled
+    ? 'Chrome Extension not detected — load the VisualFlow extension and refresh this page.'
+    : !isConnected
+      ? 'Extension disconnected — open the VisualFlow extension popup or check connection.'
+      : null;
+
+  return (
+    <section
+      aria-label="Webpage Interaction Controls"
+      className="rounded-[26px] border border-white/80 bg-card/95 p-5 shadow-soft sm:p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-serif text-[21px] font-semibold text-ink sm:text-[23px]">
+            Webpage Interaction Controls
+          </h2>
+          <p className="mt-0.5 text-[13px] text-muted">
+            Test live scrolling, element detection and index clicking on the active webpage tab.
+          </p>
+        </div>
+
+        {clickableElements.length > 0 && (
+          <span className="inline-flex items-center rounded-full bg-blush/65 px-3.5 py-1 text-[12.5px] font-medium text-burgundy">
+            {clickableElements.length} clickable elements
+          </span>
+        )}
+      </div>
+
+      {connectionHint && (
+        <div className="mt-3.5 flex items-center gap-2.5 rounded-2xl border border-[#EBC5CE] bg-[#FDF1F4] px-3.5 py-2.5 text-[13px] text-[#8E1F3F]">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{connectionHint}</span>
+        </div>
+      )}
+
+      {/* Action Controls */}
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onGetClickableElements}
+          className={`flex items-center justify-center gap-2 rounded-[16px] border px-3.5 py-3 text-[13.5px] font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 ${
+            disabled
+              ? 'cursor-not-allowed border-line/50 bg-[#F4F2F7] text-muted/60 opacity-70'
+              : 'border-white/90 bg-[#FAF9FC] text-ink shadow-tile hover:-translate-y-0.5 hover:border-blush hover:bg-white hover:text-burgundy'
+          }`}
+        >
+          <Search className="h-4 w-4 shrink-0" strokeWidth={1.85} />
+          <span>Get Clickable Elements</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onScrollUp}
+          className={`flex items-center justify-center gap-2 rounded-[16px] border px-3.5 py-3 text-[13.5px] font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 ${
+            disabled
+              ? 'cursor-not-allowed border-line/50 bg-[#F4F2F7] text-muted/60 opacity-70'
+              : 'border-white/90 bg-[#FAF9FC] text-ink shadow-tile hover:-translate-y-0.5 hover:border-blush hover:bg-white hover:text-burgundy'
+          }`}
+        >
+          <ArrowUp className="h-4 w-4 shrink-0" strokeWidth={1.85} />
+          <span>Scroll Up</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onScrollDown}
+          className={`flex items-center justify-center gap-2 rounded-[16px] border px-3.5 py-3 text-[13.5px] font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 ${
+            disabled
+              ? 'cursor-not-allowed border-line/50 bg-[#F4F2F7] text-muted/60 opacity-70'
+              : 'border-white/90 bg-[#FAF9FC] text-ink shadow-tile hover:-translate-y-0.5 hover:border-blush hover:bg-white hover:text-burgundy'
+          }`}
+        >
+          <ArrowDown className="h-4 w-4 shrink-0" strokeWidth={1.85} />
+          <span>Scroll Down</span>
+        </button>
+      </div>
+
+      {/* Click Element by Index */}
+      <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <label
+          htmlFor="vf-click-element-index"
+          className="text-[13.5px] font-medium text-ink sm:shrink-0"
+        >
+          Element Index
+        </label>
+        <input
+          id="vf-click-element-index"
+          type="number"
+          min={0}
+          step={1}
+          value={indexInput}
+          disabled={disabled}
+          onChange={(e) => setIndexInput(e.target.value)}
+          placeholder="0"
+          className="w-full rounded-[14px] border border-line/80 bg-white px-3.5 py-2 text-[13.5px] text-ink focus:border-burgundy focus:outline-none focus:ring-2 focus:ring-burgundy/20 disabled:cursor-not-allowed disabled:bg-[#F4F2F7] sm:w-28"
+        />
+        <button
+          type="button"
+          disabled={disabled || !isValidIndex}
+          onClick={() => {
+            if (isValidIndex) {
+              onClickElementByIndex(parsedIndex);
+            }
+          }}
+          className={`inline-flex items-center justify-center gap-2 rounded-[14px] px-4 py-2.5 text-[13.5px] font-medium text-white transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 ${
+            disabled || !isValidIndex
+              ? 'cursor-not-allowed bg-[#C6BAC3] opacity-75'
+              : 'bg-burgundy shadow-tile hover:bg-rose'
+          }`}
+        >
+          <MousePointerClick className="h-4 w-4 shrink-0" strokeWidth={1.85} />
+          <span>Click Element</span>
+        </button>
+      </div>
+
+      {/* Execution Status */}
+      {feedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`mt-3.5 flex items-start gap-2.5 rounded-2xl border px-3.5 py-2.5 text-[13px] ${
+            feedback.type === 'error'
+              ? 'border-[#EBC5CE] bg-[#FDF1F4] text-[#8E1F3F]'
+              : feedback.type === 'success'
+                ? 'border-[#C2E3CB] bg-[#EDF8F0] text-[#1E6A35]'
+                : 'border-rose/25 bg-blush/45 text-burgundy'
+          }`}
+        >
+          {feedback.type === 'error' ? (
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+          )}
+          <span>{feedback.text}</span>
+        </div>
+      )}
+
+      {/* Preview list of detected clickable elements */}
+      {clickableElements.length > 0 && (
+        <div className="mt-3.5 max-h-44 overflow-y-auto rounded-2xl border border-line/65 bg-[#FAF9FC] divide-y divide-line/55">
+          {clickableElements.slice(0, 25).map((el, idx) => {
+            const label =
+              el.text || el.ariaLabel || el.title || el.href || `<${el.tag}>`;
+            return (
+              <div
+                key={`${el.tag}-${idx}`}
+                className="flex items-center justify-between gap-2 px-3.5 py-2 text-[12.5px]"
+              >
+                <div className="min-w-0 truncate text-ink">
+                  <span className="mr-2 inline-block rounded-md bg-blush/70 px-1.5 py-0.5 font-mono text-[11.5px] font-semibold text-burgundy">
+                    #{idx}
+                  </span>
+                  <span className="mr-1.5 font-mono text-[11.5px] text-muted">
+                    {el.tag}
+                  </span>
+                  <span className="font-medium">{label}</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    setIndexInput(String(idx));
+                    onClickElementByIndex(idx);
+                  }}
+                  className="shrink-0 rounded-lg border border-rose/30 bg-white px-2.5 py-1 text-[11.5px] font-medium text-burgundy hover:bg-blush/50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Click
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+};
+
 export const WebControls = {
   QuickActionsCard,
   GestureShortcutsPanel,
+  WebpageInteractionCard,
 };
 
 export default WebControls;

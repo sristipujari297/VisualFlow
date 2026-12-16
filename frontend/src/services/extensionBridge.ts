@@ -1,0 +1,547 @@
+
+export type BrowserCommand =
+  | 'GO_BACK'
+  | 'GO_FORWARD'
+  | 'RELOAD'
+  | 'NEW_TAB'
+  | 'CLOSE_TAB'
+  | 'NEXT_TAB'
+  | 'PREVIOUS_TAB'
+  | 'SWITCH_TAB'
+  | 'MEDIA_PLAY'
+  | 'MEDIA_PAUSE';
+
+export interface BrowserCommandPayload {
+  type: BrowserCommand;
+  tabId?: number;
+  url?: string;
+  index?: number;
+}
+
+export interface BrowserCommandResult {
+  success: boolean;
+  command: BrowserCommand;
+  tabId?: number;
+  error?: string;
+}
+
+export interface ActiveTabInfo {
+  tabId: number;
+  url?: string;
+  title?: string;
+  index?: number;
+  windowId?: number;
+  isControllable?: boolean;
+  hasWebsitePermission?: boolean;
+}
+
+export type PageScrollCommand =
+  | 'SCROLL_UP'
+  | 'SCROLL_DOWN'
+  | 'SCROLL_TO_TOP'
+  | 'SCROLL_TO_BOTTOM';
+
+export interface PageScrollPayload {
+  command: PageScrollCommand;
+  amount?: number;
+  smooth?: boolean;
+}
+
+export interface PageScrollResult {
+  success: boolean;
+  command: PageScrollCommand;
+  error?: string;
+}
+
+export interface ClickableElementInfo {
+  tag: string;
+  text: string;
+  ariaLabel: string | null;
+  title: string | null;
+  href: string | null;
+  type: string | null;
+}
+
+export interface GetClickableElementsResult {
+  success: boolean;
+  elements: ClickableElementInfo[];
+  error?: string;
+}
+
+export interface ClickElementResult {
+  success: boolean;
+  message: string;
+  element?: ClickableElementInfo;
+  error?: string;
+}
+
+export interface RemoteCursorResult {
+  success: boolean;
+  x?: number;
+  y?: number;
+  target?: ClickableElementInfo;
+  error?: string;
+}
+
+export interface ExtensionControlStateSnapshot {
+  controlsEnabled: boolean;
+  isPaused: boolean;
+}
+
+export interface FloatingWindowStatus {
+  success: boolean;
+  open: boolean;
+  windowId?: number;
+  tabId?: number;
+  error?: string;
+}
+
+type BridgeRequestType =
+  | 'VF_BROWSER_COMMAND'
+  | 'VF_GET_ACTIVE_TAB'
+  | 'VF_GET_CLICKABLE_ELEMENTS'
+  | 'VF_PAGE_SCROLL'
+  | 'VF_CLICK_ELEMENT'
+  | 'VF_CURSOR_MOVE'
+  | 'VF_CLICK_AT_POINT'
+  | 'VF_GET_STATE'
+  | 'VF_UPDATE_STATE'
+  | 'VF_REQUEST_WEBSITE_PERMISSION'
+  | 'VF_OPEN_FLOATING_WINDOW'
+  | 'VF_CLOSE_FLOATING_WINDOW'
+  | 'VF_GET_FLOATING_WINDOW_STATUS'
+  | 'VF_MOVE_FLOATING_WINDOW'
+  | 'VF_HUD_UPDATE';
+
+interface BridgeResponse {
+  source: 'VISUALFLOW_EXTENSION';
+  requestId: string;
+  success: boolean;
+  result?:
+    | BrowserCommandResult
+    | {
+        success: boolean;
+        tab: ActiveTabInfo;
+      }
+    | PageScrollResult
+    | GetClickableElementsResult
+    | ClickElementResult
+    | RemoteCursorResult
+    | ExtensionControlStateSnapshot
+    | { success: boolean; granted: boolean; error?: string }
+    | FloatingWindowStatus;
+  error?: string;
+}
+
+const RESPONSE_TIMEOUT = 5000;
+
+let invalidatedRuntimeId: string | null = null;
+
+function isBridgeInvalidated(): boolean {
+  const status = document.documentElement.getAttribute('data-visualflow-extension');
+  if (status === 'invalidated') {
+    return true;
+  }
+
+  const currentRuntimeId = document.documentElement.getAttribute(
+    'data-visualflow-runtime-id'
+  );
+
+  // Clear invalidation lock automatically once a fresh runtime bridge attaches or page refreshes
+  if (invalidatedRuntimeId && currentRuntimeId && currentRuntimeId !== invalidatedRuntimeId) {
+    invalidatedRuntimeId = null;
+  }
+
+  return invalidatedRuntimeId !== null && currentRuntimeId === invalidatedRuntimeId;
+}
+
+/**
+ * Sends a request to the Chrome extension through websiteBridge.ts.
+ */
+function sendBridgeRequest(
+  type: BridgeRequestType,
+  extraFields?: Record<string, unknown>
+): Promise<BridgeResponse> {
+  return new Promise((resolve, reject) => {
+    const extensionAttr = document.documentElement.getAttribute(
+      'data-visualflow-extension'
+    );
+
+    if (extensionAttr === 'invalidated' || isBridgeInvalidated()) {
+      reject(
+        new Error(
+          'Extension was reloaded. Please refresh the VisualFlow dashboard page to reconnect.'
+        )
+      );
+      return;
+    }
+
+    const extensionInstalled = extensionAttr === 'installed';
+
+    if (!extensionInstalled) {
+      reject(
+        new Error(
+          'VisualFlow Chrome Extension is not installed or enabled. Load the extension and refresh this page.'
+        )
+      );
+      return;
+    }
+
+    const requestId =
+      typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    const handleResponse = (event: MessageEvent) => {
+      if (
+        event.source !== window ||
+        event.origin !== window.location.origin
+      ) {
+        return;
+      }
+
+      const response = event.data as Partial<BridgeResponse>;
+
+      if (
+        response?.source !== 'VISUALFLOW_EXTENSION' ||
+        response.requestId !== requestId
+      ) {
+        return;
+      }
+
+      window.removeEventListener('message', handleResponse);
+      window.clearTimeout(timeoutId);
+
+      if (
+        response.success === false &&
+        typeof response.error === 'string' &&
+        (response.error.toLowerCase().includes('context invalidated') ||
+          response.error.toLowerCase().includes('extension was reloaded'))
+      ) {
+        invalidatedRuntimeId = document.documentElement.getAttribute(
+          'data-visualflow-runtime-id'
+        );
+      } else if (response.success === true) {
+        invalidatedRuntimeId = null;
+      }
+
+      resolve(response as BridgeResponse);
+    };
+
+    const timeoutId = window.setTimeout(() => {
+      window.removeEventListener('message', handleResponse);
+      reject(
+        new Error(
+          'Extension disconnected or did not respond. Reload the VisualFlow extension and refresh this page.'
+        )
+      );
+    }, RESPONSE_TIMEOUT);
+
+    // Listen before sending to avoid missing a fast response.
+    window.addEventListener('message', handleResponse);
+
+    window.postMessage(
+      {
+        source: 'VISUALFLOW_WEB',
+        type,
+        requestId,
+        ...(extraFields ?? {}),
+      },
+      window.location.origin
+    );
+  });
+}
+
+/**
+ * Executes a browser command through the Chrome extension.
+ */
+export async function executeBrowserCommand(
+  payload: BrowserCommandPayload
+): Promise<BrowserCommandResult> {
+  const response = await sendBridgeRequest(
+    'VF_BROWSER_COMMAND',
+    { payload }
+  );
+
+  if (!response.success) {
+    throw new Error(
+      response.error || 'Browser command failed.'
+    );
+  }
+
+  const result = response.result as BrowserCommandResult | undefined;
+
+  if (!result || typeof result.command !== 'string') {
+    throw new Error('Invalid browser command response.');
+  }
+
+  return result;
+}
+
+/**
+ * Retrieves information about the active Chrome tab.
+ */
+export async function getActiveTab(): Promise<ActiveTabInfo> {
+  const response = await sendBridgeRequest('VF_GET_ACTIVE_TAB');
+
+  if (!response.success) {
+    throw new Error(
+      response.error || 'Unable to retrieve active tab.'
+    );
+  }
+
+  const result = response.result;
+
+  if (
+    !result ||
+    !('tab' in result) ||
+    typeof result.tab?.tabId !== 'number'
+  ) {
+    throw new Error('Invalid active tab response.');
+  }
+
+  return result.tab;
+}
+
+/**
+ * Fetches all visible clickable elements on the target webpage tab.
+ */
+export async function getClickableElements(): Promise<ClickableElementInfo[]> {
+  const response = await sendBridgeRequest('VF_GET_CLICKABLE_ELEMENTS');
+
+  if (!response.success) {
+    throw new Error(
+      response.error || 'Unable to inspect clickable elements on the webpage.'
+    );
+  }
+
+  const result = response.result as GetClickableElementsResult | undefined;
+
+  if (!result || !Array.isArray(result.elements)) {
+    throw new Error('Invalid clickable elements response.');
+  }
+
+  return result.elements;
+}
+
+/**
+ * Scrolls the target webpage tab up, down, to top, or to bottom.
+ */
+export async function scrollWebpage(
+  payload: PageScrollPayload
+): Promise<PageScrollResult> {
+  const response = await sendBridgeRequest('VF_PAGE_SCROLL', {
+    payload,
+  });
+
+  if (!response.success) {
+    throw new Error(response.error || 'Webpage scroll command failed.');
+  }
+
+  const result = response.result as PageScrollResult | undefined;
+
+  if (!result || result.success !== true) {
+    throw new Error(result?.error || 'Webpage scroll command failed.');
+  }
+
+  return result;
+}
+
+/**
+ * Clicks a detected clickable element on the target webpage tab by index.
+ */
+export async function clickWebpageElement(
+  index: number
+): Promise<ClickElementResult> {
+  const response = await sendBridgeRequest('VF_CLICK_ELEMENT', {
+    index,
+  });
+
+  if (!response.success) {
+    throw new Error(response.error || 'Clicking webpage element failed.');
+  }
+
+  const result = response.result as ClickElementResult | undefined;
+
+  if (!result || result.success !== true) {
+    throw new Error(
+      result?.message || result?.error || 'Clicking webpage element failed.'
+    );
+  }
+
+  return result;
+}
+
+/**
+ * Moves or hides the remote virtual cursor on the target webpage tab.
+ */
+export async function moveWebpageCursor(
+  normX: number,
+  normY: number,
+  visible: boolean
+): Promise<RemoteCursorResult> {
+  const response = await sendBridgeRequest('VF_CURSOR_MOVE', {
+    normX,
+    normY,
+    visible,
+  });
+
+  if (!response.success) {
+    throw new Error(response.error || 'Unable to move webpage cursor.');
+  }
+
+  return (response.result as RemoteCursorResult | undefined) ?? {
+    success: true,
+  };
+}
+
+/**
+ * Clicks the element at normalized viewport coordinates (0..1) on the target webpage tab.
+ */
+export async function clickWebpageAtPoint(
+  normX: number,
+  normY: number
+): Promise<ClickElementResult> {
+  const response = await sendBridgeRequest('VF_CLICK_AT_POINT', {
+    normX,
+    normY,
+  });
+
+  if (!response.success) {
+    throw new Error(response.error || 'Clicking pointed webpage element failed.');
+  }
+
+  const result = response.result as ClickElementResult | undefined;
+  if (!result || result.success !== true) {
+    throw new Error(
+      result?.message || result?.error || 'No clickable element at pointed position.'
+    );
+  }
+
+  return result;
+}
+
+/**
+ * Reads the persisted extension control state (controlsEnabled, isPaused).
+ */
+export async function getExtensionControlState(): Promise<ExtensionControlStateSnapshot> {
+  const response = await sendBridgeRequest('VF_GET_STATE');
+  if (!response.success || !response.result || !('controlsEnabled' in response.result)) {
+    throw new Error(response.error || 'Unable to read extension control state.');
+  }
+  return response.result as ExtensionControlStateSnapshot;
+}
+
+/**
+ * Updates the persisted extension control state so dashboard toggles stay in sync with the popup.
+ */
+export async function syncExtensionControlState(
+  patch: Partial<ExtensionControlStateSnapshot>
+): Promise<ExtensionControlStateSnapshot> {
+  const response = await sendBridgeRequest('VF_UPDATE_STATE', {
+    payload: patch,
+  });
+  if (!response.success || !response.result || !('controlsEnabled' in response.result)) {
+    throw new Error(response.error || 'Unable to update extension control state.');
+  }
+  return response.result as ExtensionControlStateSnapshot;
+}
+
+/**
+ * Requests optional HTTP/HTTPS website access through Chrome's permission prompt.
+ */
+export async function requestWebsitePermission(): Promise<boolean> {
+  const response = await sendBridgeRequest('VF_REQUEST_WEBSITE_PERMISSION');
+  const result = response.result as
+    | { success: boolean; granted: boolean; error?: string }
+    | undefined;
+
+  if (!response.success || !result?.granted) {
+    throw new Error(
+      response.error ||
+        result?.error ||
+        'Click the VisualFlow extension icon in the Chrome toolbar and select "Enable Website Access".'
+    );
+  }
+  return true;
+}
+
+/**
+ * Opens or focuses the persistent floating Chrome extension control window.
+ */
+export async function openFloatingWindow(): Promise<FloatingWindowStatus> {
+  const response = await sendBridgeRequest('VF_OPEN_FLOATING_WINDOW', {
+    dashboardOrigin: window.location.origin,
+  });
+  const result = response.result as FloatingWindowStatus | undefined;
+  if (!response.success || !result?.open) {
+    throw new Error(
+      response.error || result?.error || 'Unable to open floating control window.'
+    );
+  }
+  return result;
+}
+
+/**
+ * Closes the persistent floating Chrome extension control window.
+ */
+export async function closeFloatingWindow(): Promise<FloatingWindowStatus> {
+  const response = await sendBridgeRequest('VF_CLOSE_FLOATING_WINDOW');
+  return (
+    (response.result as FloatingWindowStatus | undefined) ?? {
+      success: true,
+      open: false,
+    }
+  );
+}
+
+/**
+ * Queries whether the persistent floating control window is currently open.
+ */
+export async function getFloatingWindowStatus(): Promise<FloatingWindowStatus> {
+  const response = await sendBridgeRequest('VF_GET_FLOATING_WINDOW_STATUS');
+  return (
+    (response.result as FloatingWindowStatus | undefined) ?? {
+      success: false,
+      open: false,
+    }
+  );
+}
+
+/**
+ * Moves the persistent floating control window on screen when dragged by its header.
+ */
+export async function moveFloatingWindow(
+  left: number,
+  top: number
+): Promise<void> {
+  await sendBridgeRequest('VF_MOVE_FLOATING_WINDOW', {
+    left: Math.round(left),
+    top: Math.round(top),
+  });
+}
+
+/**
+ * Pushes current gesture, telemetry, and preview frame to the in-page floating overlays.
+ */
+export async function sendHudUpdate(update: {
+  gesture?: string;
+  lastAction?: string;
+  paused?: boolean;
+  handText?: string;
+  targetTab?: string;
+  frameDataUrl?: string;
+}): Promise<void> {
+  await sendBridgeRequest('VF_HUD_UPDATE', update);
+}
+
+/**
+ * Checks whether the extension bridge is present.
+ */
+export function isExtensionBridgeAvailable(): boolean {
+  return (
+    document.documentElement.getAttribute(
+      'data-visualflow-extension'
+    ) === 'installed'
+  );
+}

@@ -1,8 +1,11 @@
+
 import React, { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   AlertTriangle,
   ChevronRight,
+  ExternalLink,
+  Globe,
   Hand,
   Layers,
   LayoutGrid,
@@ -11,19 +14,87 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+
 import {
   DEFAULT_CONTROL_STATE,
   ExtensionControlState,
   InputMethodsState,
 } from '../communication/messageTypes';
+
 import {
   checkVisualFlowConnection,
   getExtensionState,
+  getFloatingWindowStatus,
   openVisualFlowDashboard,
   openVisualFlowSettings,
+  toggleFloatingControlWindow,
   updateExtensionState,
 } from '../communication/runtimeMessaging';
 
+// Website content script configuration
+const WEBSITE_SCRIPT_ID = 'visualflow-page-controller';
+
+const WEBSITE_ORIGINS = [
+  'http://*/*',
+  'https://*/*',
+];
+
+/**
+ * Ensure the dynamic content script is registered and open HTTP/HTTPS tabs
+ * have content/content.js attached after website permission is granted.
+ */
+const ensureOpenTabsInjected = async (): Promise<void> => {
+  const registration: chrome.scripting.RegisteredContentScript = {
+    id: WEBSITE_SCRIPT_ID,
+    matches: WEBSITE_ORIGINS,
+    js: ['content/content.js'],
+    runAt: 'document_end',
+    persistAcrossSessions: true,
+  };
+
+  const existing = await chrome.scripting.getRegisteredContentScripts({
+    ids: [WEBSITE_SCRIPT_ID],
+  });
+
+  if (existing.length === 0) {
+    await chrome.scripting.registerContentScripts([registration]);
+  } else {
+    await chrome.scripting.updateContentScripts([registration]);
+  }
+
+  const tabs = await chrome.tabs.query({ url: WEBSITE_ORIGINS });
+
+  await Promise.all(
+    tabs.map(async (tab) => {
+      if (typeof tab.id !== 'number') return;
+
+      const alive = await new Promise<boolean>((resolve) => {
+        chrome.tabs.sendMessage(
+          tab.id!,
+          { type: 'VF_PING_CONTENT' },
+          (response?: { ok?: boolean }) => {
+            if (chrome.runtime.lastError || !response?.ok) {
+              resolve(false);
+              return;
+            }
+            resolve(true);
+          }
+        );
+      });
+
+      if (!alive) {
+        await chrome.scripting
+          .executeScript({
+            target: { tabId: tab.id },
+            files: ['content/content.js'],
+          })
+          .catch(() => {});
+      }
+    })
+  );
+};
+
+// Chrome logo
 const ChromeLogo: React.FC = () => (
   <svg
     viewBox="0 0 48 48"
@@ -49,6 +120,7 @@ const ChromeLogo: React.FC = () => (
   </svg>
 );
 
+// Head tracking icon
 const HeadSilhouetteIcon: React.FC = () => (
   <svg
     viewBox="0 0 24 24"
@@ -92,37 +164,67 @@ const INPUT_METHODS: InputMethodRowConfig[] = [
 ];
 
 export const Popup: React.FC = () => {
-  const [controlState, setControlState] = useState<ExtensionControlState>(DEFAULT_CONTROL_STATE);
-  const [isCheckingConnection, setIsCheckingConnection] = useState<boolean>(true);
-  const [isConnected, setIsConnected] = useState<boolean>(false);
-  const [hasConnectionError, setHasConnectionError] = useState<boolean>(false);
-  const [errorDismissed, setErrorDismissed] = useState<boolean>(false);
+  const [controlState, setControlState] =
+    useState<ExtensionControlState>(DEFAULT_CONTROL_STATE);
 
+  const [isCheckingConnection, setIsCheckingConnection] = useState(true);
+  const [isConnected, setIsConnected] = useState(false);
+  const [hasConnectionError, setHasConnectionError] = useState(false);
+  const [errorDismissed, setErrorDismissed] = useState(false);
+
+  const [hasWebsiteAccess, setHasWebsiteAccess] = useState(false);
+  const [isRequestingAccess, setIsRequestingAccess] = useState(false);
+  const [permissionMessage, setPermissionMessage] = useState('');
+  const [permissionError, setPermissionError] = useState(false);
+  const [isFloatingOpen, setIsFloatingOpen] = useState(false);
+
+  // Refresh dashboard connection
   const refreshConnection = useCallback(async () => {
     setIsCheckingConnection(true);
-    const result = await checkVisualFlowConnection();
-    setIsConnected(result.connected);
-    setHasConnectionError(!result.connected);
-    if (result.connected) {
-      setErrorDismissed(false);
+
+    try {
+      const result = await checkVisualFlowConnection();
+
+      setIsConnected(result.connected);
+      setHasConnectionError(!result.connected);
+
+      if (result.connected) {
+        setErrorDismissed(false);
+      }
+    } catch (error) {
+      console.error('Connection check failed:', error);
+      setIsConnected(false);
+      setHasConnectionError(true);
+    } finally {
+      setIsCheckingConnection(false);
     }
-    setIsCheckingConnection(false);
   }, []);
 
+  // Load saved extension state and dashboard connection
   useEffect(() => {
     let mounted = true;
 
     void (async () => {
-      const [storedState, connection] = await Promise.all([
-        getExtensionState(),
-        checkVisualFlowConnection(),
-      ]);
-      if (!mounted) return;
+      try {
+        const [storedState, connection, floatingStatus] = await Promise.all([
+          getExtensionState(),
+          checkVisualFlowConnection(),
+          getFloatingWindowStatus(),
+        ]);
 
-      setControlState(storedState);
-      setIsConnected(connection.connected);
-      setHasConnectionError(!connection.connected);
-      setIsCheckingConnection(false);
+        if (!mounted) return;
+
+        setControlState(storedState);
+        setIsConnected(connection.connected);
+        setHasConnectionError(!connection.connected);
+        setIsFloatingOpen(floatingStatus.open);
+      } catch (error) {
+        console.error('Unable to initialize popup:', error);
+      } finally {
+        if (mounted) {
+          setIsCheckingConnection(false);
+        }
+      }
     })();
 
     return () => {
@@ -130,41 +232,158 @@ export const Popup: React.FC = () => {
     };
   }, []);
 
+  // Check existing permission and ensure the content script is registered
+  useEffect(() => {
+    let mounted = true;
+
+    void (async () => {
+      try {
+        const granted = await chrome.permissions.contains({
+          origins: WEBSITE_ORIGINS,
+        });
+
+        if (!mounted) return;
+
+        setHasWebsiteAccess(granted);
+
+        if (granted) {
+          await ensureOpenTabsInjected();
+
+          if (mounted) {
+            console.info(
+              '[VisualFlow] Website content script verified on open tabs.'
+            );
+          }
+        }
+      } catch (error) {
+        console.error(
+          'Unable to initialize website access:',
+          error
+        );
+
+        if (mounted) {
+          setHasWebsiteAccess(false);
+          setPermissionError(true);
+          setPermissionMessage(
+            error instanceof Error
+              ? error.message
+              : 'Unable to register website content script.'
+          );
+        }
+      }
+    })();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Enable or disable all controls
   const handleToggleControlsEnabled = async () => {
     const nextEnabled = !controlState.controlsEnabled;
+
     const updated = await updateExtensionState({
       controlsEnabled: nextEnabled,
       isPaused: nextEnabled ? false : controlState.isPaused,
     });
+
     setControlState(updated);
   };
 
-  const handleToggleInputMethod = async (key: keyof InputMethodsState) => {
+  // Toggle individual input methods
+  const handleToggleInputMethod = async (
+    key: keyof InputMethodsState
+  ) => {
     if (!controlState.controlsEnabled) return;
+
     const nextInputs: InputMethodsState = {
       ...controlState.inputs,
       [key]: !controlState.inputs[key],
     };
-    const updated = await updateExtensionState({ inputs: nextInputs });
+
+    const updated = await updateExtensionState({
+      inputs: nextInputs,
+    });
+
     setControlState(updated);
   };
 
+  // Pause or resume tracking
   const handleTogglePause = async () => {
     if (!controlState.controlsEnabled) return;
+
     const updated = await updateExtensionState({
       isPaused: !controlState.isPaused,
     });
+
     setControlState(updated);
   };
 
+  // Open dashboard
   const handleOpenDashboard = () => {
     void openVisualFlowDashboard(controlState.dashboardUrl);
   };
 
+  // Launch or close persistent floating control window
+  const handleToggleFloatingWindow = async () => {
+    const res = await toggleFloatingControlWindow(
+      isFloatingOpen,
+      controlState.dashboardUrl
+    );
+    setIsFloatingOpen(res.open);
+    if (res.open) {
+      window.close();
+    }
+  };
+
+  // Open settings
   const handleOpenSettings = () => {
     void openVisualFlowSettings();
   };
 
+  // Request website permission and register content script
+  const handleWebsiteAccess = async () => {
+    setIsRequestingAccess(true);
+    setPermissionMessage('');
+    setPermissionError(false);
+
+    try {
+      const granted = await chrome.permissions.request({
+        origins: WEBSITE_ORIGINS,
+      });
+
+      if (!granted) {
+        setHasWebsiteAccess(false);
+        setPermissionError(true);
+        setPermissionMessage('Website access was not granted.');
+        return;
+      }
+
+      await ensureOpenTabsInjected();
+
+      setHasWebsiteAccess(true);
+      setPermissionMessage(
+        'Website access granted! Open webpages are ready for VisualFlow.'
+      );
+
+      console.info(
+        '[VisualFlow] Website access and content script registration successful.'
+      );
+    } catch (error) {
+      console.error('Website permission error:', error);
+
+      setPermissionError(true);
+      setPermissionMessage(
+        error instanceof Error
+          ? error.message
+          : 'Unable to enable website access.'
+      );
+    } finally {
+      setIsRequestingAccess(false);
+    }
+  };
+
+  // Connection status
   const statusDotClass = isCheckingConnection
     ? 'vf-status-dot vf-status-dot--checking'
     : isConnected
@@ -185,7 +404,7 @@ export const Popup: React.FC = () => {
 
   return (
     <div className="vf-popup">
-      {/* Subtle curved pastel wave behind header */}
+      {/* Decorative header wave */}
       <svg
         className="vf-header-wave"
         viewBox="0 0 384 112"
@@ -224,16 +443,21 @@ export const Popup: React.FC = () => {
                   strokeLinejoin="round"
                 />
               </svg>
+
               <h1 className="vf-brand-title">
                 <span className="vf-brand-visual">Visual</span>
                 <span className="vf-brand-flow">Flow</span>
               </h1>
             </div>
-            <p className="vf-tagline">Control. Navigate. Effortlessly.</p>
+
+            <p className="vf-tagline">
+              Control. Navigate. Effortlessly.
+            </p>
           </div>
 
           <div className="vf-header-actions">
             <span className="vf-header-divider" aria-hidden="true" />
+
             <button
               type="button"
               className="vf-icon-btn"
@@ -257,28 +481,47 @@ export const Popup: React.FC = () => {
             }
           }}
           style={{
-            cursor: !isConnected && !isCheckingConnection ? 'pointer' : 'default',
+            cursor:
+              !isConnected && !isCheckingConnection
+                ? 'pointer'
+                : 'default',
           }}
-          title={!isConnected ? 'Click to retry VisualFlow connection' : undefined}
+          title={
+            !isConnected
+              ? 'Click to retry VisualFlow connection'
+              : undefined
+          }
         >
           <div className="vf-status-left">
             <span className={statusDotClass} aria-hidden="true" />
+
             <div>
               <h2 className="vf-card-heading">{statusTitle}</h2>
               <p className="vf-card-subtitle">{statusSubtitle}</p>
             </div>
           </div>
+
           <ChromeLogo />
         </section>
 
         {/* 3. Enable Controls */}
-        <section className="vf-card vf-controls-card" aria-label="Enable Controls">
+        <section
+          className="vf-card vf-controls-card"
+          aria-label="Enable Controls"
+        >
           <div>
-            <h2 className="vf-card-heading" id="enable-controls-heading">
+            <h2
+              className="vf-card-heading"
+              id="enable-controls-heading"
+            >
               Enable Controls
             </h2>
-            <p className="vf-card-subtitle">Allow VisualFlow to control your browser</p>
+
+            <p className="vf-card-subtitle">
+              Allow VisualFlow to control your browser
+            </p>
           </div>
+
           <button
             type="button"
             role="switch"
@@ -293,35 +536,108 @@ export const Popup: React.FC = () => {
           </button>
         </section>
 
-        {/* 4. Input Methods */}
-        <section className="vf-card vf-inputs-card" aria-label="Input Methods">
+        {/* 4. Website Access */}
+        <section
+          className="vf-card vf-website-access-card"
+          aria-label="Website Access"
+        >
+          <div className="vf-website-access-header">
+            <span className="vf-website-access-icon">
+              <Globe size={20} />
+            </span>
+
+            <div>
+              <h2 className="vf-card-heading">Website Access</h2>
+
+              <p className="vf-website-access-description">
+                Allow VisualFlow to interact with webpages.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="vf-website-access-btn"
+            onClick={() => void handleWebsiteAccess()}
+            disabled={isRequestingAccess || hasWebsiteAccess}
+          >
+            {isRequestingAccess
+              ? 'Requesting Access...'
+              : hasWebsiteAccess
+                ? 'Website Access Granted'
+                : 'Enable Website Access'}
+          </button>
+
+          {permissionMessage && (
+            <p
+              className={`vf-website-access-status ${
+                permissionError
+                  ? 'vf-website-access-status--error'
+                  : 'vf-website-access-status--success'
+              }`}
+              role="status"
+            >
+              {permissionMessage}
+            </p>
+          )}
+
+          {hasWebsiteAccess && !permissionMessage && (
+            <p className="vf-website-access-status">
+              Access to HTTP and HTTPS websites is enabled.
+            </p>
+          )}
+        </section>
+
+        {/* 5. Input Methods */}
+        <section
+          className="vf-card vf-inputs-card"
+          aria-label="Input Methods"
+        >
           <div className="vf-inputs-header">
             <span className="vf-inputs-header-icon">
               <Layers size={23} strokeWidth={1.85} />
             </span>
-            <span className="vf-inputs-header-divider" aria-hidden="true" />
+
+            <span
+              className="vf-inputs-header-divider"
+              aria-hidden="true"
+            />
+
             <div>
               <h2 className="vf-card-heading">Input Methods</h2>
-              <p className="vf-card-subtitle">Choose the active control inputs</p>
+              <p className="vf-card-subtitle">
+                Choose the active control inputs
+              </p>
             </div>
           </div>
 
           <div className="vf-input-list">
             {INPUT_METHODS.map((method) => {
-              const individualEnabled = controlState.inputs[method.key];
-              const visuallyOn = controlState.controlsEnabled && individualEnabled;
+              const individualEnabled =
+                controlState.inputs[method.key];
+
+              const visuallyOn =
+                controlState.controlsEnabled && individualEnabled;
+
               const isTrackingLive =
-                visuallyOn && !controlState.isPaused && isConnected;
+                visuallyOn &&
+                !controlState.isPaused &&
+                isConnected;
 
               return (
                 <div
                   key={method.key}
                   className={`vf-input-row ${
-                    !controlState.controlsEnabled ? 'vf-input-row--inactive' : ''
+                    !controlState.controlsEnabled
+                      ? 'vf-input-row--inactive'
+                      : ''
                   }`}
                 >
                   <div className="vf-input-left">
-                    <span className="vf-input-icon">{method.renderIcon()}</span>
+                    <span className="vf-input-icon">
+                      {method.renderIcon()}
+                    </span>
+
                     <span
                       id={`input-label-${method.key}`}
                       className="vf-input-label"
@@ -363,8 +679,12 @@ export const Popup: React.FC = () => {
                       disabled={!controlState.controlsEnabled}
                       aria-checked={visuallyOn}
                       aria-labelledby={`input-label-${method.key}`}
-                      onClick={() => void handleToggleInputMethod(method.key)}
-                      className={`vf-switch ${visuallyOn ? 'vf-switch--on' : ''}`}
+                      onClick={() =>
+                        void handleToggleInputMethod(method.key)
+                      }
+                      className={`vf-switch ${
+                        visuallyOn ? 'vf-switch--on' : ''
+                      }`}
                     >
                       <span className="vf-switch-thumb" />
                     </button>
@@ -375,7 +695,7 @@ export const Popup: React.FC = () => {
           </div>
         </section>
 
-        {/* 5. Pause / Resume Tracking */}
+        {/* 6. Pause / Resume Tracking */}
         <button
           type="button"
           disabled={!controlState.controlsEnabled}
@@ -387,7 +707,11 @@ export const Popup: React.FC = () => {
         >
           {controlState.isPaused ? (
             <>
-              <Play size={17} fill="currentColor" strokeWidth={2} />
+              <Play
+                size={17}
+                fill="currentColor"
+                strokeWidth={2}
+              />
               <span>Resume Tracking</span>
             </>
           ) : (
@@ -401,7 +725,21 @@ export const Popup: React.FC = () => {
           )}
         </button>
 
-        {/* 6. Go to VisualFlow Dashboard */}
+        {/* 7. Persistent Floating Control Window + Go to VisualFlow Dashboard */}
+        <button
+          type="button"
+          onClick={() => void handleToggleFloatingWindow()}
+          className="vf-dashboard-btn"
+        >
+          <ExternalLink size={17} strokeWidth={1.9} />
+          <span>
+            {isFloatingOpen
+              ? 'Close Floating Control Window'
+              : 'Open Floating Control Window'}
+          </span>
+          <ChevronRight size={17} strokeWidth={2.1} />
+        </button>
+
         <button
           type="button"
           onClick={handleOpenDashboard}
@@ -412,30 +750,35 @@ export const Popup: React.FC = () => {
           <ChevronRight size={17} strokeWidth={2.1} />
         </button>
 
-        {/* 7. Connection Error Alert (shown only when an actual connection error occurs) */}
-        {!isCheckingConnection && hasConnectionError && !errorDismissed && (
-          <div className="vf-error-card" role="alert">
-            <div className="vf-error-icon-wrap">
-              <AlertTriangle size={26} strokeWidth={1.9} />
+        {/* 8. Connection Error Alert */}
+        {!isCheckingConnection &&
+          hasConnectionError &&
+          !errorDismissed && (
+            <div className="vf-error-card" role="alert">
+              <div className="vf-error-icon-wrap">
+                <AlertTriangle size={26} strokeWidth={1.9} />
+              </div>
+
+              <div className="vf-error-body">
+                <h3 className="vf-error-title">Connection Error</h3>
+
+                <p className="vf-error-text">
+                  Unable to communicate with the website.
+                  <br />
+                  Please refresh the page or check your connection.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="vf-error-dismiss"
+                onClick={() => setErrorDismissed(true)}
+                aria-label="Dismiss connection error"
+              >
+                <X size={16} strokeWidth={2.2} />
+              </button>
             </div>
-            <div className="vf-error-body">
-              <h3 className="vf-error-title">Connection Error</h3>
-              <p className="vf-error-text">
-                Unable to communicate with the website.
-                <br />
-                Please refresh the page or check your connection.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="vf-error-dismiss"
-              onClick={() => setErrorDismissed(true)}
-              aria-label="Dismiss connection error"
-            >
-              <X size={16} strokeWidth={2.2} />
-            </button>
-          </div>
-        )}
+          )}
       </div>
     </div>
   );
@@ -443,8 +786,12 @@ export const Popup: React.FC = () => {
 
 export default Popup;
 
+// Mount React application
 const rootElement =
-  typeof document !== 'undefined' ? document.getElementById('root') : null;
+  typeof document !== 'undefined'
+    ? document.getElementById('root')
+    : null;
+
 if (rootElement) {
   createRoot(rootElement).render(
     <React.StrictMode>

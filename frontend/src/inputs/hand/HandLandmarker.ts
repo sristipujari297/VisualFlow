@@ -87,13 +87,13 @@ class HandLandmarkerManager {
   }
 
   public detectForVideo(
-    video: HTMLVideoElement,
+    image: HTMLVideoElement | HTMLCanvasElement,
     timestampMs: number
   ): HandLandmarkerResult | null {
     if (!this.landmarker) {
       return null;
     }
-    return this.landmarker.detectForVideo(video, timestampMs);
+    return this.landmarker.detectForVideo(image, timestampMs);
   }
 
   public isReady(): boolean {

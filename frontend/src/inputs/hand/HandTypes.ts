@@ -11,7 +11,8 @@ export type HandednessLabel = HandSide | 'Unknown';
 export type GestureId =
   | 'swipe-right'
   | 'swipe-left'
-  | 'pinch'
+  | 'swipe-up'
+  | 'swipe-down'
   | 'pointing'
   | 'open-palm'
   | 'seek'
@@ -70,7 +71,8 @@ export const GESTURE_METADATA: Record<
 > = {
   'swipe-right': { name: 'Swipe Right', mappedAction: 'Next' },
   'swipe-left': { name: 'Swipe Left', mappedAction: 'Previous' },
-  pinch: { name: 'Pinch', mappedAction: 'Select / Zoom' },
+  'swipe-up': { name: 'Swipe Up', mappedAction: 'Scroll Up' },
+  'swipe-down': { name: 'Swipe Down', mappedAction: 'Scroll Down' },
   pointing: { name: 'Pointing Finger', mappedAction: 'Move Cursor' },
   'open-palm': { name: 'Open Palm', mappedAction: 'Click' },
   seek: {

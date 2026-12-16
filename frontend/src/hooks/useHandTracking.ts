@@ -33,7 +33,15 @@ export interface UseHandTrackingResult {
   cursor: VirtualCursorState;
 }
 
-export function useHandTracking(enabled = true): UseHandTrackingResult {
+export interface UseHandTrackingOptions {
+  enableLocalCursorClick?: boolean;
+}
+
+export function useHandTracking(
+  enabled = true,
+  options?: UseHandTrackingOptions
+): UseHandTrackingResult {
+  const enableLocalCursorClick = options?.enableLocalCursorClick ?? true;
   const {
     videoRef,
     status: cameraStatus,
@@ -85,13 +93,21 @@ export function useHandTracking(enabled = true): UseHandTrackingResult {
         tracker.start(videoEl, (nextFrame) => {
           if (cancelled) return;
           setFrame(nextFrame);
-          setCursor(
-            cursorRef.current.update(
+          if (enableLocalCursorClick) {
+            const nextCursor = cursorRef.current.update(
               nextFrame.leftHand,
               nextFrame.rightHand,
               nextFrame.timestamp
-            )
-          );
+            );
+            setCursor((prev) =>
+              prev.visible === nextCursor.visible &&
+              prev.x === nextCursor.x &&
+              prev.y === nextCursor.y &&
+              prev.activeHand === nextCursor.activeHand
+                ? prev
+                : nextCursor
+            );
+          }
 
           if (nextFrame.events.length > 0) {
             const validEvents = nextFrame.events.filter(
@@ -135,7 +151,7 @@ export function useHandTracking(enabled = true): UseHandTrackingResult {
       setCursor({ x: 0, y: 0, visible: false, activeHand: null });
       setFrame(EMPTY_HAND_DETECTION_FRAME);
     };
-  }, [isCameraOn, isVideoReady, videoRef]);
+  }, [enableLocalCursorClick, isCameraOn, isVideoReady, videoRef]);
 
   return {
     videoRef,

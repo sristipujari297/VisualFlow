@@ -555,3 +555,83 @@ body {
 .vf-error-dismiss:focus-visible {
   outline: 2px solid var(--vf-burgundy);
 }
+
+
+/* 4. Website Access Card */
+.vf-website-access-card {
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+
+.vf-website-access-header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 12px;
+}
+
+.vf-website-access-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background-color: var(--vf-blush);
+  color: var(--vf-burgundy);
+  flex-shrink: 0;
+}
+
+.vf-website-access-description {
+  margin: 4px 0 0;
+  color: var(--vf-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.vf-website-access-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 39px;
+  padding: 9px 12px;
+  border: 1px solid var(--vf-burgundy);
+  border-radius: 9999px;
+  background-color: var(--vf-burgundy-rich);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.18s ease, opacity 0.18s ease;
+}
+
+.vf-website-access-btn:hover:not(:disabled) {
+  background-color: var(--vf-burgundy);
+}
+
+.vf-website-access-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.vf-website-access-btn:focus-visible {
+  outline: 2px solid var(--vf-burgundy);
+  outline-offset: 2px;
+}
+
+.vf-website-access-status {
+  margin: 9px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--vf-muted);
+}
+
+.vf-website-access-status--success {
+  color: var(--vf-success-deep);
+}
+
+.vf-website-access-status--error {
+  color: var(--vf-error);
+}

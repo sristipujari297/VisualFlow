@@ -9,7 +9,6 @@ import {
   HandSide,
 } from './HandTypes';
 import { detectPalmPosture } from './PalmDetector';
-import { PinchDetector } from './PinchDetector';
 import { detectPointing } from './PointingDetector';
 import { SwipeDetector } from './SwipeDetector';
 
@@ -28,8 +27,18 @@ const DUPLICATE_EVENT_COOLDOWN_MS = 850;
 
 const CONFLICTING_PAIRS: ReadonlyArray<readonly [GestureId, GestureId, string]> = [
   ['swipe-left', 'swipe-right', 'Conflicting swipe directions (Previous vs Next)'],
+  ['swipe-up', 'swipe-down', 'Conflicting vertical swipe directions (Scroll Up vs Scroll Down)'],
   ['play', 'pause', 'Conflicting media commands (Play vs Pause)'],
 ];
+
+function isSwipeGestureId(id: GestureId): boolean {
+  return (
+    id === 'swipe-left' ||
+    id === 'swipe-right' ||
+    id === 'swipe-up' ||
+    id === 'swipe-down'
+  );
+}
 
 function createEmptySlot(): HandSmoothingSlot {
   return {
@@ -48,7 +57,6 @@ function createEmptySlot(): HandSmoothingSlot {
  */
 export class GestureDetector {
   private swipeDetector = new SwipeDetector();
-  private pinchDetector = new PinchDetector();
   private slots: Record<HandSide, HandSmoothingSlot> = {
     Left: createEmptySlot(),
     Right: createEmptySlot(),
@@ -70,19 +78,13 @@ export class GestureDetector {
       }
     }
 
-    // 2. Pinch (Thumb + Index precision / zoom gesture)
-    const pinch = this.pinchDetector.detect(hand, landmarks);
-    if (pinch) {
-      return pinch;
-    }
-
-    // 3. Single-finger Pointing
+    // 2. Single-finger Pointing
     const pointing = detectPointing(landmarks);
     if (pointing) {
       return pointing;
     }
 
-    // 4. Palm / Fist / Thumbs-up static postures
+    // 3. Palm / Fist / Thumbs-up static postures
     return posture;
   }
 
@@ -97,7 +99,6 @@ export class GestureDetector {
       if (slot.lastSeenAt > 0 && timestamp - slot.lastSeenAt > HAND_ABSENCE_GRACE_MS) {
         this.slots[side] = createEmptySlot();
         this.swipeDetector.clearHand(side);
-        this.pinchDetector.clearHand(side);
       }
       return null;
     }
@@ -110,7 +111,7 @@ export class GestureDetector {
     );
 
     // Swipes are already velocity-windowed; confirm immediately
-    if (rawMatch && (rawMatch.id === 'swipe-left' || rawMatch.id === 'swipe-right')) {
+    if (rawMatch && isSwipeGestureId(rawMatch.id)) {
       slot.recentIds = [rawMatch.id];
       slot.confirmedGesture = rawMatch;
       return {
@@ -227,7 +228,7 @@ export class GestureDetector {
       const cooldownElapsed =
         timestamp - slot.lastEmittedAt >= DUPLICATE_EVENT_COOLDOWN_MS;
 
-      if (isNewGesture || ((gesture.id === 'swipe-left' || gesture.id === 'swipe-right') && cooldownElapsed)) {
+      if (isNewGesture || (isSwipeGestureId(gesture.id) && cooldownElapsed)) {
         const isDuplicateAcrossHands =
           sameDiscreteSimultaneous && side !== primarySideForDuplicate;
         const suppressed = suppressedSide === side || isDuplicateAcrossHands;
@@ -259,7 +260,6 @@ export class GestureDetector {
     this.slots.Left = createEmptySlot();
     this.slots.Right = createEmptySlot();
     this.swipeDetector.resetAll();
-    this.pinchDetector.resetAll();
   }
 }
 

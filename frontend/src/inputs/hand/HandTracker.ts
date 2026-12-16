@@ -14,6 +14,9 @@ export type HandDetectionListener = (frame: HandDetectionFrame) => void;
 
 const STABLE_FRAME_THRESHOLD = 3;
 const STABLE_CONFIDENCE_THRESHOLD = 0.58;
+const MIN_INFERENCE_INTERVAL_MS = 55; // ~18 FPS cap
+const PROCESS_WIDTH = 320;
+const PROCESS_HEIGHT = 240;
 
 interface RawParsedHand {
   landmarks: DetectedHand['landmarks'];
@@ -28,9 +31,14 @@ export class HandTracker {
   private videoElement: HTMLVideoElement | null = null;
   private listener: HandDetectionListener | null = null;
   private rafId: number | null = null;
+  private timerId: number | null = null;
   private isRunning = false;
+  private isDetecting = false;
   private lastVideoTime = -1;
   private lastTimestampMs = 0;
+  private lastInferenceAt = 0;
+  private processCanvas: HTMLCanvasElement | null = null;
+  private processCtx: CanvasRenderingContext2D | null = null;
   private consecutiveStableFrames: Record<HandSide, number> = {
     Left: 0,
     Right: 0,
@@ -61,12 +69,21 @@ export class HandTracker {
     this.scheduleNextFrame();
   }
 
-  public stop(): void {
-    this.isRunning = false;
+  private clearScheduled(): void {
     if (this.rafId !== null) {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (this.timerId !== null) {
+      window.clearTimeout(this.timerId);
+      this.timerId = null;
+    }
+  }
+
+  public stop(): void {
+    this.isRunning = false;
+    this.isDetecting = false;
+    this.clearScheduled();
     this.videoElement = null;
     this.listener = null;
     this.consecutiveStableFrames = { Left: 0, Right: 0 };
@@ -78,17 +95,53 @@ export class HandTracker {
     if (!this.isRunning) {
       return;
     }
-    this.rafId = window.requestAnimationFrame(this.processFrame);
+    this.clearScheduled();
+    if (document.hidden) {
+      this.timerId = window.setTimeout(this.processFrame, MIN_INFERENCE_INTERVAL_MS);
+    } else {
+      // Fallback timer ensures detection continues if Chrome throttles rAF in an occluded popup window
+      this.timerId = window.setTimeout(() => {
+        this.clearScheduled();
+        this.processFrame();
+      }, 75);
+      this.rafId = window.requestAnimationFrame(() => {
+        this.clearScheduled();
+        this.processFrame();
+      });
+    }
   };
 
+  private getProcessInput(video: HTMLVideoElement): HTMLVideoElement | HTMLCanvasElement {
+    if (typeof document === 'undefined') {
+      return video;
+    }
+    if (!this.processCanvas) {
+      this.processCanvas = document.createElement('canvas');
+      this.processCanvas.width = PROCESS_WIDTH;
+      this.processCanvas.height = PROCESS_HEIGHT;
+      this.processCtx = this.processCanvas.getContext('2d', {
+        willReadFrequently: false,
+      });
+    }
+    if (!this.processCtx) {
+      return video;
+    }
+    this.processCtx.drawImage(video, 0, 0, PROCESS_WIDTH, PROCESS_HEIGHT);
+    return this.processCanvas;
+  }
+
   private processFrame = (): void => {
+    this.clearScheduled();
     if (!this.isRunning || !this.videoElement) {
       return;
     }
 
     const video = this.videoElement;
+    const nowMs = performance.now();
 
     if (
+      !this.isDetecting &&
+      nowMs - this.lastInferenceAt >= MIN_INFERENCE_INTERVAL_MS &&
       handLandmarker.isReady() &&
       video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
       video.videoWidth > 0 &&
@@ -98,14 +151,16 @@ export class HandTracker {
     ) {
       if (video.currentTime !== this.lastVideoTime) {
         this.lastVideoTime = video.currentTime;
+        this.lastInferenceAt = nowMs;
+        this.isDetecting = true;
 
-        const nowMs = performance.now();
         const timestampMs =
           nowMs > this.lastTimestampMs ? nowMs : this.lastTimestampMs + 1;
         this.lastTimestampMs = timestampMs;
 
         try {
-          const rawResult = handLandmarker.detectForVideo(video, timestampMs);
+          const input = this.getProcessInput(video);
+          const rawResult = handLandmarker.detectForVideo(input, timestampMs);
           if (rawResult && this.listener) {
             const parsed = this.mapResultToFrame(rawResult, timestampMs);
             this.listener(parsed);
@@ -117,6 +172,8 @@ export class HandTracker {
               timestamp: timestampMs,
             });
           }
+        } finally {
+          this.isDetecting = false;
         }
       }
     }
