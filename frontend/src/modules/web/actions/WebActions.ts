@@ -27,7 +27,9 @@ const ACTION_COOLDOWN_MS = {
 
 const POINT_DWELL_MS = 900;
 const POINT_DWELL_MAX_DRIFT = 0.055;
-const CURSOR_SEND_INTERVAL_MS = 95;
+const CURSOR_HAND_LOSS_GRACE_MS = 180;
+let lastCursorDiagnosticAt = 0;
+let lastCursorBlockLogAt = 0;
 
 export function isControllableWebpageTab(tab: ActiveTabInfo | null): boolean {
   if (!tab) {
@@ -67,7 +69,6 @@ export class WebBrowserGestureController {
   private lastNavigationAt = 0;
   private lastMediaAt = 0;
   private lastClickAt = 0;
-  private lastCursorSentAt = 0;
 
   private openPalmHolding = false;
   private openPalmClearFrames = 0;
@@ -81,6 +82,9 @@ export class WebBrowserGestureController {
   private smoothedNormX = 0.5;
   private smoothedNormY = 0.5;
   private cursorInitialized = false;
+  private cursorFromRawLandmarks = false;
+  private cursorLostAt: number | null = null;
+  private preferredCursorHand: 'Left' | 'Right' | null = null;
 
   private inFlight = false;
 
@@ -89,11 +93,81 @@ export class WebBrowserGestureController {
     this.openPalmClearFrames = 0;
     this.dwellStartAt = null;
     this.dwellClickedForHold = false;
-    this.cursorInitialized = false;
-    if (this.cursorWasVisible) {
-      this.cursorWasVisible = false;
-      void moveWebpageCursor(0.5, 0.5, false).catch(() => {});
+    this.hideCursor();
+  }
+
+  public setRawLandmarkCursorMode(enabled: boolean): void {
+    this.cursorFromRawLandmarks = enabled;
+  }
+
+  public updateCursorFromLandmarks(
+    leftHand: Omit<DetectedHand, 'gesture'> | null,
+    rightHand: Omit<DetectedHand, 'gesture'> | null,
+    context: {
+      liveControlEnabled: boolean;
+      isPaused: boolean;
+      isConnected: boolean;
+      targetTab: ActiveTabInfo | null;
     }
+  ): void {
+    const { liveControlEnabled, isPaused, isConnected, targetTab } = context;
+    if (
+      !liveControlEnabled ||
+      isPaused ||
+      !isConnected ||
+      targetTab?.hasWebsitePermission === false ||
+      !isControllableWebpageTab(targetTab)
+    ) {
+      this.hideCursor();
+      return;
+    }
+
+    const preferred = this.preferredCursorHand === 'Left' ? leftHand : rightHand;
+    const other = this.preferredCursorHand === 'Left' ? rightHand : leftHand;
+    const hand = preferred?.landmarks[8]
+      ? preferred
+      : other?.landmarks[8]
+        ? other
+        : leftHand && rightHand
+          ? rightHand.score >= leftHand.score ? rightHand : leftHand
+          : rightHand ?? leftHand;
+
+    if (!hand?.landmarks[8]) {
+      if (this.cursorWasVisible) {
+        this.cursorLostAt ??= performance.now();
+        if (performance.now() - this.cursorLostAt >= CURSOR_HAND_LOSS_GRACE_MS) {
+          this.hideCursor();
+        }
+      }
+      return;
+    }
+
+    this.cursorLostAt = null;
+    const tip = hand.landmarks[8];
+    const rawNormX = Math.min(Math.max(1 - tip.x, 0), 1);
+    const rawNormY = Math.min(Math.max(tip.y, 0), 1);
+    if (!this.cursorInitialized) {
+      this.smoothedNormX = rawNormX;
+      this.smoothedNormY = rawNormY;
+      this.cursorInitialized = true;
+    } else {
+      this.smoothedNormX += (rawNormX - this.smoothedNormX) * 0.8;
+      this.smoothedNormY += (rawNormY - this.smoothedNormY) * 0.8;
+    }
+    this.cursorWasVisible = true;
+    const now = performance.now();
+    if (now - lastCursorDiagnosticAt >= 1000) {
+      lastCursorDiagnosticAt = now;
+      console.debug('[VisualFlow cursor] raw landmark 8', {
+        x: tip.x,
+        y: tip.y,
+        mappedX: this.smoothedNormX,
+        mappedY: this.smoothedNormY,
+        beforeGestureClassification: true,
+        target: targetTab?.tabId,
+      });
+    }
+    this.dispatchCursor(this.smoothedNormX, this.smoothedNormY, true);
   }
 
   private pickPrimaryHand(
@@ -145,7 +219,8 @@ export class WebBrowserGestureController {
       this.openPalmClearFrames = 0;
       if (!this.openPalmHolding) {
         this.openPalmHolding = true;
-        this.resetCursorAndDwell(callbacks);
+        if (this.cursorFromRawLandmarks) this.resetDwell(callbacks);
+        else this.resetCursorAndDwell(callbacks);
         callbacks.onOpenPalmPauseChange(true);
       }
     } else if (this.openPalmHolding) {
@@ -165,7 +240,8 @@ export class WebBrowserGestureController {
     }
 
     if (isPaused || this.openPalmHolding) {
-      this.resetCursorAndDwell(callbacks);
+      if (this.cursorFromRawLandmarks && !isPaused) this.resetDwell(callbacks);
+      else this.resetCursorAndDwell(callbacks);
       return activeGesture;
     }
 
@@ -174,6 +250,16 @@ export class WebBrowserGestureController {
       targetTab?.hasWebsitePermission === false ||
       !isControllableWebpageTab(targetTab)
     ) {
+      if (primaryHand && now - lastCursorBlockLogAt >= 1000) {
+        lastCursorBlockLogAt = now;
+        console.warn('[VisualFlow action] blocked', {
+          gesture: activeGesture?.id ?? null,
+          handDetected: true,
+          connected: isConnected,
+          permission: targetTab?.hasWebsitePermission,
+          target: targetTab?.url,
+        });
+      }
       this.resetCursorAndDwell(callbacks);
       return activeGesture;
     }
@@ -184,32 +270,45 @@ export class WebBrowserGestureController {
         : leftHand?.gesture?.id === 'pointing'
           ? leftHand
           : null;
+    if (pointingHand) this.preferredCursorHand = pointingHand.handedness;
+    const cursorHand =
+      pointingHand?.landmarks[8]
+        ? pointingHand
+        : primaryHand?.landmarks[8]
+          ? primaryHand
+          : null;
 
-    // Pointing gesture -> Move remote cursor on target webpage & dwell-to-click/select
-    if (pointingHand && pointingHand.landmarks[8]) {
-      const tip = pointingHand.landmarks[8];
-      const rawNormX = Math.min(Math.max(1 - tip.x, 0.01), 0.99);
-      const rawNormY = Math.min(Math.max(tip.y, 0.01), 0.99);
+    // Track the index fingertip whenever a hand is present; pointing-only dwell click remains below.
+    if (cursorHand && !this.cursorFromRawLandmarks) {
+      const tip = cursorHand.landmarks[8];
+      const rawNormX = Math.min(Math.max(1 - tip.x, 0), 1);
+      const rawNormY = Math.min(Math.max(tip.y, 0), 1);
 
       if (!this.cursorInitialized) {
         this.smoothedNormX = rawNormX;
         this.smoothedNormY = rawNormY;
         this.cursorInitialized = true;
       } else {
-        this.smoothedNormX += (rawNormX - this.smoothedNormX) * 0.35;
-        this.smoothedNormY += (rawNormY - this.smoothedNormY) * 0.35;
+        this.smoothedNormX += (rawNormX - this.smoothedNormX) * 0.8;
+        this.smoothedNormY += (rawNormY - this.smoothedNormY) * 0.8;
       }
 
-      if (now - this.lastCursorSentAt >= CURSOR_SEND_INTERVAL_MS) {
-        this.lastCursorSentAt = now;
-        this.cursorWasVisible = true;
-        void moveWebpageCursor(
-          this.smoothedNormX,
-          this.smoothedNormY,
-          true
-        ).catch(() => {});
+      this.cursorWasVisible = true;
+      if (now - lastCursorDiagnosticAt >= 1000) {
+        lastCursorDiagnosticAt = now;
+        console.debug('[VisualFlow action] cursor landmark', {
+          x: tip.x,
+          y: tip.y,
+          mappedX: this.smoothedNormX,
+          mappedY: this.smoothedNormY,
+          target: targetTab?.tabId,
+        });
       }
+      this.dispatchCursor(this.smoothedNormX, this.smoothedNormY, true);
+    }
 
+    // Preserve the existing pointing gesture requirement for dwell-to-click.
+    if (pointingHand && pointingHand.landmarks[8]) {
       if (this.dwellStartAt === null) {
         this.dwellStartAt = now;
         this.dwellAnchorX = this.smoothedNormX;
@@ -268,7 +367,13 @@ export class WebBrowserGestureController {
       return activeGesture;
     }
 
-    this.resetCursorAndDwell(callbacks);
+    if (this.cursorFromRawLandmarks) {
+      this.resetDwell(callbacks);
+    } else if (cursorHand) {
+      this.resetDwell(callbacks);
+    } else {
+      this.resetCursorAndDwell(callbacks);
+    }
 
     if (!activeGesture || this.inFlight) {
       return activeGesture;
@@ -282,6 +387,7 @@ export class WebBrowserGestureController {
       this.lastScrollAt = now;
       const command = activeGesture.id === 'swipe-up' ? 'SCROLL_UP' : 'SCROLL_DOWN';
       const label = activeGesture.id === 'swipe-up' ? 'Scroll Up' : 'Scroll Down';
+      console.info('[VisualFlow action] dispatch', { gesture: activeGesture.id, command, target: targetTab?.tabId });
 
       void this.runAsync(
         async () => {
@@ -302,6 +408,7 @@ export class WebBrowserGestureController {
       this.lastNavigationAt = now;
       const command = activeGesture.id === 'swipe-left' ? 'GO_BACK' : 'GO_FORWARD';
       const label = activeGesture.id === 'swipe-left' ? 'Browser Back' : 'Browser Forward';
+      console.info('[VisualFlow action] dispatch', { gesture: activeGesture.id, command, target: targetTab?.tabId });
 
       void this.runAsync(
         async () => {
@@ -339,17 +446,34 @@ export class WebBrowserGestureController {
   }
 
   private resetCursorAndDwell(callbacks: WebGestureDispatchCallbacks): void {
-    this.dwellStartAt = null;
-    this.dwellClickedForHold = false;
+    this.resetDwell(callbacks);
+    this.hideCursor();
+  }
+
+  private hideCursor(): void {
     this.cursorInitialized = false;
-    callbacks.onPointingProgress?.(0);
+    this.cursorLostAt = null;
 
     if (this.cursorWasVisible) {
       this.cursorWasVisible = false;
-      void moveWebpageCursor(this.smoothedNormX, this.smoothedNormY, false).catch(
-        () => {}
-      );
+      this.dispatchCursor(this.smoothedNormX, this.smoothedNormY, false);
     }
+  }
+
+  private resetDwell(callbacks: WebGestureDispatchCallbacks): void {
+    this.dwellStartAt = null;
+    this.dwellClickedForHold = false;
+    callbacks.onPointingProgress?.(0);
+  }
+
+  private dispatchCursor(x: number, y: number, visible: boolean): void {
+    void moveWebpageCursor(x, y, visible).catch((error: unknown) => {
+      const now = performance.now();
+      if (now - lastCursorDiagnosticAt >= 1000) {
+        lastCursorDiagnosticAt = now;
+        console.warn('[VisualFlow action] cursor dispatch failed', error);
+      }
+    });
   }
 
   private async runAsync(
@@ -363,6 +487,7 @@ export class WebBrowserGestureController {
     } catch (error) {
       const msg =
         error instanceof Error ? error.message : 'Gesture browser action failed.';
+      console.error('[VisualFlow action] execution failed', { summary: errorSummary, error: msg });
       callbacks.onActionError(errorSummary, msg);
     } finally {
       this.inFlight = false;

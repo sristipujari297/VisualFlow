@@ -55,41 +55,19 @@ export interface ActiveTabInfo {
   hasWebsitePermission?: boolean;
 }
 
-export interface HudState {
-  visible: boolean;
-  gesture: string;
-  lastAction: string;
-  controlsEnabled: boolean;
-  isPaused: boolean;
-  handText?: string;
-  targetTab?: string;
-  frameDataUrl?: string;
-}
-
 export type ExtensionRuntimeMessage =
-  | {
-      type: 'VF_HUD_UPDATE';
-      gesture?: string;
-      lastAction?: string;
-      paused?: boolean;
-      handText?: string;
-      targetTab?: string;
-      frameDataUrl?: string;
-    }
-  | { type: 'VF_HUD_GET' }
-  | { type: 'VF_HUD_STATE'; payload: HudState }
   | { type: 'VF_CHECK_CONNECTION' }
   | { type: 'VF_GET_STATE' }
   | { type: 'VF_UPDATE_STATE'; payload: Partial<ExtensionControlState> }
   | { type: 'VF_PING_BRIDGE' }
   | { type: 'VF_STATE_SYNC'; payload: ExtensionControlState }
-  | { type: 'VF_BROWSER_COMMAND'; payload: BrowserCommandPayload }
-  | { type: 'VF_GET_ACTIVE_TAB' }
-  | ({ type: 'VF_PAGE_SCROLL'; payload?: PageScrollPayload } & Partial<PageScrollPayload>)
-  | { type: 'VF_GET_CLICKABLE_ELEMENTS' }
-  | { type: 'VF_CLICK_ELEMENT'; index: number }
-  | { type: 'VF_CURSOR_MOVE'; normX: number; normY: number; visible: boolean }
-  | { type: 'VF_CLICK_AT_POINT'; normX: number; normY: number }
+  | { type: 'VF_BROWSER_COMMAND'; payload: BrowserCommandPayload; panelTargetActiveTab?: boolean }
+  | { type: 'VF_GET_ACTIVE_TAB'; panelTargetActiveTab?: boolean }
+  | ({ type: 'VF_PAGE_SCROLL'; payload?: PageScrollPayload; panelTargetActiveTab?: boolean } & Partial<PageScrollPayload>)
+  | { type: 'VF_GET_CLICKABLE_ELEMENTS'; panelTargetActiveTab?: boolean }
+  | { type: 'VF_CLICK_ELEMENT'; index: number; panelTargetActiveTab?: boolean }
+  | { type: 'VF_CURSOR_MOVE'; normX: number; normY: number; visible: boolean; sequence?: number; panelTargetActiveTab?: boolean }
+  | { type: 'VF_CLICK_AT_POINT'; normX: number; normY: number; panelTargetActiveTab?: boolean }
   | { type: 'VF_REQUEST_WEBSITE_PERMISSION' }
   | { type: 'VF_OPEN_FLOATING_WINDOW'; dashboardOrigin?: string }
   | { type: 'VF_CLOSE_FLOATING_WINDOW' }
@@ -102,7 +80,9 @@ export type ExtensionRuntimeMessage =
     }
   | { type: 'VF_PING_CONTENT' }
   | { type: 'VF_ACTIVE_TAB_CHANGED'; payload: ActiveTabInfo }
-  | { type: 'VF_FLOATING_WINDOW_CHANGED'; payload: FloatingWindowStatusResult };
+  | { type: 'VF_FLOATING_WINDOW_CHANGED'; payload: FloatingWindowStatusResult }
+  | { type: 'VF_FLOATING_PANEL_SHOW'; dashboardOrigin?: string }
+  | { type: 'VF_FLOATING_PANEL_HIDE' };
 
 export interface BridgePingResponse {
   ok: boolean;
@@ -167,17 +147,6 @@ export type WebsiteBridgeRequest =
     }
   | {
       source: 'VISUALFLOW_WEB';
-      type: 'VF_HUD_UPDATE';
-      requestId: string;
-      gesture?: string;
-      lastAction?: string;
-      paused?: boolean;
-      handText?: string;
-      targetTab?: string;
-      frameDataUrl?: string;
-    }
-  | {
-      source: 'VISUALFLOW_WEB';
       type: 'VF_GET_STATE';
       requestId: string;
     }
@@ -222,6 +191,7 @@ export type WebsiteBridgeRequest =
       normX: number;
       normY: number;
       visible: boolean;
+      sequence?: number;
     }
   | {
       source: 'VISUALFLOW_WEB';

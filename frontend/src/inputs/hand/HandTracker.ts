@@ -11,6 +11,10 @@ import {
 } from './HandTypes';
 
 export type HandDetectionListener = (frame: HandDetectionFrame) => void;
+export type RawHandLandmarkListener = (
+  left: Omit<DetectedHand, 'gesture'> | null,
+  right: Omit<DetectedHand, 'gesture'> | null
+) => void;
 
 const STABLE_FRAME_THRESHOLD = 3;
 const STABLE_CONFIDENCE_THRESHOLD = 0.58;
@@ -30,6 +34,7 @@ interface RawParsedHand {
 export class HandTracker {
   private videoElement: HTMLVideoElement | null = null;
   private listener: HandDetectionListener | null = null;
+  private landmarkListener: RawHandLandmarkListener | null = null;
   private rafId: number | null = null;
   private timerId: number | null = null;
   private isRunning = false;
@@ -55,11 +60,13 @@ export class HandTracker {
 
   public start(
     videoElement: HTMLVideoElement,
-    onFrame: HandDetectionListener
+    onFrame: HandDetectionListener,
+    onLandmarks?: RawHandLandmarkListener
   ): void {
     this.stop();
     this.videoElement = videoElement;
     this.listener = onFrame;
+    this.landmarkListener = onLandmarks ?? null;
     this.isRunning = true;
     this.lastVideoTime = -1;
     this.consecutiveStableFrames = { Left: 0, Right: 0 };
@@ -86,6 +93,7 @@ export class HandTracker {
     this.clearScheduled();
     this.videoElement = null;
     this.listener = null;
+    this.landmarkListener = null;
     this.consecutiveStableFrames = { Left: 0, Right: 0 };
     this.lastWristPos = { Left: null, Right: null };
     this.gestureDetector.reset();
@@ -166,6 +174,7 @@ export class HandTracker {
             this.listener(parsed);
           }
         } catch {
+          this.landmarkListener?.(null, null);
           if (this.listener) {
             this.listener({
               ...EMPTY_HAND_DETECTION_FRAME,
@@ -352,6 +361,9 @@ export class HandTracker {
 
     const { left: leftInput, right: rightInput } =
       this.assignLeftAndRightHands(parsedCandidates);
+
+    // Publish raw normalized landmarks immediately, before gesture classification.
+    this.landmarkListener?.(leftInput, rightInput);
 
     // Run independent gesture detectors per hand + conflict/duplicate prevention
     const dualState = this.gestureDetector.processHands(

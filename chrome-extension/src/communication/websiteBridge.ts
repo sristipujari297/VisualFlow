@@ -44,6 +44,8 @@ import {
   };
 
   let bridgeInvalidated = false;
+  let lastCursorRequestLogAt = 0;
+  let lastCursorResponseLogAt = 0;
 
   const handleWindowMessage = (event: MessageEvent) => {
     if (bridgeInvalidated) {
@@ -117,7 +119,6 @@ import {
         'VF_CLOSE_FLOATING_WINDOW',
         'VF_GET_FLOATING_WINDOW_STATUS',
         'VF_MOVE_FLOATING_WINDOW',
-        'VF_HUD_UPDATE',
       ] as const;
 
       if (
@@ -126,6 +127,14 @@ import {
         )
       ) {
         return;
+      }
+
+      if (request.type !== 'VF_CURSOR_MOVE' || Date.now() - lastCursorRequestLogAt >= 1000) {
+        if (request.type === 'VF_CURSOR_MOVE') lastCursorRequestLogAt = Date.now();
+        console.debug('[VisualFlow bridge] request received', {
+          type: request.type,
+          requestId: request.requestId,
+        });
       }
 
       // Validate browser command payload.
@@ -259,6 +268,7 @@ import {
             normX: request.normX,
             normY: request.normY,
             visible: request.visible,
+            sequence: request.sequence,
           };
           break;
         case 'VF_CLICK_AT_POINT':
@@ -292,17 +302,6 @@ import {
         case 'VF_GET_FLOATING_WINDOW_STATUS':
           runtimeMessage = { type: 'VF_GET_FLOATING_WINDOW_STATUS' };
           break;
-        case 'VF_HUD_UPDATE':
-          runtimeMessage = {
-            type: 'VF_HUD_UPDATE',
-            gesture: request.gesture,
-            lastAction: request.lastAction,
-            paused: request.paused,
-            handText: request.handText,
-            targetTab: request.targetTab,
-            frameDataUrl: request.frameDataUrl,
-          };
-          break;
         case 'VF_MOVE_FLOATING_WINDOW':
           runtimeMessage = {
             type: 'VF_MOVE_FLOATING_WINDOW',
@@ -312,7 +311,40 @@ import {
           break;
       }
 
+      if (
+        window.location.pathname === '/floating-control' &&
+        [
+          'VF_BROWSER_COMMAND',
+          'VF_GET_ACTIVE_TAB',
+          'VF_PAGE_SCROLL',
+          'VF_GET_CLICKABLE_ELEMENTS',
+          'VF_CLICK_ELEMENT',
+          'VF_CURSOR_MOVE',
+          'VF_CLICK_AT_POINT',
+        ].includes(request.type)
+      ) {
+        runtimeMessage = {
+          ...runtimeMessage,
+          panelTargetActiveTab: true,
+        } as ExtensionRuntimeMessage;
+      }
+
       try {
+        if (request.type === 'VF_CURSOR_MOVE') {
+          chrome.runtime.sendMessage(runtimeMessage, (response: unknown) => {
+            const runtimeErrorMessage = chrome.runtime.lastError?.message;
+            if (Date.now() - lastCursorResponseLogAt >= 1000) {
+              lastCursorResponseLogAt = Date.now();
+              if (runtimeErrorMessage) {
+                console.warn('[VisualFlow bridge] cursor forwarding failed', runtimeErrorMessage);
+              } else {
+                console.debug('[VisualFlow bridge] cursor forwarded', response);
+              }
+            }
+          });
+          return;
+        }
+
         chrome.runtime.sendMessage(
           runtimeMessage,
           (response: unknown) => {
@@ -387,6 +419,11 @@ import {
             }
 
             // Return the result to the VisualFlow webpage.
+            console.debug('[VisualFlow bridge] runtime response', {
+              type: request.type,
+              success: bridgeResponse.success,
+              error: bridgeResponse.error,
+            });
             window.postMessage(
               bridgeResponse,
               window.location.origin

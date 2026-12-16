@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CameraStatus } from '../services/cameraService';
 import { useCamera } from './useCamera';
-import { HandTracker } from '../inputs/hand/HandTracker';
+import { HandTracker, RawHandLandmarkListener } from '../inputs/hand/HandTracker';
 import {
   DetectedHand,
   EMPTY_HAND_DETECTION_FRAME,
@@ -35,6 +35,7 @@ export interface UseHandTrackingResult {
 
 export interface UseHandTrackingOptions {
   enableLocalCursorClick?: boolean;
+  onLandmarks?: RawHandLandmarkListener;
 }
 
 export function useHandTracking(
@@ -42,6 +43,8 @@ export function useHandTracking(
   options?: UseHandTrackingOptions
 ): UseHandTrackingResult {
   const enableLocalCursorClick = options?.enableLocalCursorClick ?? true;
+  const onLandmarksRef = useRef(options?.onLandmarks);
+  onLandmarksRef.current = options?.onLandmarks;
   const {
     videoRef,
     status: cameraStatus,
@@ -131,7 +134,7 @@ export function useHandTracking(
               });
             }
           }
-        });
+        }, (left, right) => onLandmarksRef.current?.(left, right));
       } catch (err) {
         if (cancelled) return;
         setModelError(

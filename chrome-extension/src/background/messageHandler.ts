@@ -19,6 +19,16 @@ const RESTRICTED_WEB_HOSTS = [
   'chrome.google.com',
 ];
 
+const cursorLogTimes: Record<string, number> = {};
+function shouldLogActionStage(type: string, stage: string): boolean {
+  if (type !== 'VF_CURSOR_MOVE') return true;
+  const now = Date.now();
+  const key = `${type}:${stage}`;
+  if (now - (cursorLogTimes[key] ?? 0) < 1000) return false;
+  cursorLogTimes[key] = now;
+  return true;
+}
+
 export function isVisualFlowDashboardUrl(url: string | undefined): boolean {
   if (!url) return false;
   return DASHBOARD_URL_PREFIXES.some((prefix) => url.startsWith(prefix));
@@ -187,10 +197,28 @@ async function sendMessageToActiveTabWithAutoInject<T>(
   senderTabId: number | undefined
 ): Promise<T> {
   const tab = await resolveTargetWebTab(senderTabId);
+  if (shouldLogActionStage(message.type, 'forward')) {
+    console.debug('[VisualFlow background] forwarding action', {
+      type: message.type,
+      tabId: tab.id,
+      url: tab.url,
+    });
+  }
 
   try {
-    return await sendTabMessageOnce<T>(tab.id, message);
-  } catch {
+    const result = await sendTabMessageOnce<T>(tab.id, message);
+    if (shouldLogActionStage(message.type, 'response')) {
+      console.debug('[VisualFlow background] content response', { type: message.type, tabId: tab.id, result });
+    }
+    return result;
+  } catch (error) {
+    if (shouldLogActionStage(message.type, 'delivery-error')) {
+      console.warn('[VisualFlow background] content delivery failed; injecting script', {
+        type: message.type,
+        tabId: tab.id,
+        error: error instanceof Error ? error.message : error,
+      });
+    }
     const hasAccess = await chrome.permissions.contains({
       origins: ['http://*/*', 'https://*/*'],
     });
@@ -229,9 +257,21 @@ export async function handleRuntimeMessage(
       };
     }
 
+    // The compact controller runs in a same-page iframe, so its host tab is the action target.
+    const senderTabId = (message as { panelTargetActiveTab?: boolean }).panelTargetActiveTab || sender.url?.includes('/floating-control')
+      ? undefined
+      : sender.tab?.id;
+    if (message.type === 'VF_BROWSER_COMMAND') {
+      console.debug('[VisualFlow background] browser command', {
+        command: message.payload.type,
+        senderTabId,
+        panelTargetActiveTab: Boolean((message as { panelTargetActiveTab?: boolean }).panelTargetActiveTab),
+      });
+    }
+
     switch (message.type) {
       case 'VF_BROWSER_COMMAND': {
-        return await executeBrowserCommand(message.payload, sender.tab?.id);
+        return await executeBrowserCommand(message.payload, senderTabId);
       }
 
       case 'VF_GET_ACTIVE_TAB': {
@@ -257,13 +297,13 @@ export async function handleRuntimeMessage(
 
         if (
           tab &&
-          (tab.id === sender.tab?.id || isVisualFlowDashboardUrl(tab.url))
+          (tab.id === senderTabId || isVisualFlowDashboardUrl(tab.url))
         ) {
           const allWindowTabs = await chrome.tabs.query({ windowType: 'normal' });
           const externalTabs = allWindowTabs.filter(
             (candidate): candidate is chrome.tabs.Tab & { id: number } =>
               typeof candidate.id === 'number' &&
-              candidate.id !== sender.tab?.id &&
+              candidate.id !== senderTabId &&
               !isVisualFlowDashboardUrl(candidate.url)
           );
           sortTargetTabs(externalTabs);
@@ -305,7 +345,7 @@ export async function handleRuntimeMessage(
       case 'VF_PAGE_SCROLL': {
         return await sendMessageToActiveTabWithAutoInject<PageScrollResult>(
           message,
-          sender.tab?.id
+          senderTabId
         );
       }
 
@@ -315,7 +355,7 @@ export async function handleRuntimeMessage(
       case 'VF_CLICK_AT_POINT': {
         return await sendMessageToActiveTabWithAutoInject(
           message,
-          sender.tab?.id
+          senderTabId
         );
       }
 

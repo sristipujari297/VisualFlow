@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  GripHorizontal,
   Hand,
   Loader2,
   Pause,
@@ -10,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHandTracking } from '../../hooks/useHandTracking';
+import type { RawHandLandmarkListener } from '../../inputs/hand/HandTracker';
 import { HAND_LANDMARK_CONNECTIONS } from '../../inputs/hand/HandTypes';
 import {
   isControllableWebpageTab,
@@ -21,9 +21,7 @@ import {
   getActiveTab,
   getExtensionControlState,
   isExtensionBridgeAvailable,
-  moveFloatingWindow,
   requestWebsitePermission,
-  sendHudUpdate,
   syncExtensionControlState,
 } from '../../services/extensionBridge';
 
@@ -38,32 +36,57 @@ export const FloatingControlPanel: React.FC = () => {
   const [pointingProgress, setPointingProgress] = useState(0);
   const [lastAction, setLastAction] = useState('Ready');
   const [statusError, setStatusError] = useState<string | null>(null);
+  const overlayMode = new URLSearchParams(window.location.search).get('overlay') === '1';
+  const [overlayMinimized, setOverlayMinimized] = useState(false);
 
   const isPaused = manualPaused || gesturePaused;
-
-  // Reuse existing MediaPipe dual-hand tracking hook directly inside this persistent window
-  const tracking = useHandTracking(true, {
-    enableLocalCursorClick: false,
-  });
 
   const gestureControllerRef = useRef<WebBrowserGestureController>(
     new WebBrowserGestureController()
   );
+  const cursorContextRef = useRef({
+    liveControlEnabled,
+    isPaused,
+    isConnected,
+    targetTab: activeTabInfo,
+  });
+  cursorContextRef.current = {
+    liveControlEnabled,
+    isPaused: manualPaused,
+    isConnected,
+    targetTab: activeTabInfo,
+  };
+  const handleRawLandmarks = useCallback<RawHandLandmarkListener>(
+    (leftHand, rightHand) => {
+      gestureControllerRef.current.updateCursorFromLandmarks(
+        leftHand,
+        rightHand,
+        cursorContextRef.current
+      );
+    },
+    []
+  );
+  gestureControllerRef.current.setRawLandmarkCursorMode(true);
+
+  // Reuse existing MediaPipe dual-hand tracking hook directly inside this persistent window
+  const tracking = useHandTracking(true, {
+    enableLocalCursorClick: false,
+    onLandmarks: handleRawLandmarks,
+  });
+
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const previewBoxRef = useRef<HTMLDivElement>(null);
+  const overlayDragRef = useRef<{ x: number; y: number } | null>(null);
 
-  // Draggable Chrome window state
-  const dragStateRef = useRef<{
-    dragging: boolean;
-    offsetX: number;
-    offsetY: number;
-    lastMoveAt: number;
-  }>({
-    dragging: false,
-    offsetX: 0,
-    offsetY: 0,
-    lastMoveAt: 0,
-  });
+  useEffect(() => {
+    if (!overlayMode) return;
+    const receiveHostState = (event: MessageEvent) => {
+      if (event.source !== window.parent || event.data?.source !== 'VISUALFLOW_HOST') return;
+      if (event.data.type === 'MINIMIZED') setOverlayMinimized(Boolean(event.data.minimized));
+    };
+    window.addEventListener('message', receiveHostState);
+    return () => window.removeEventListener('message', receiveHostState);
+  }, [overlayMode]);
 
   const refreshActiveTab = useCallback(async () => {
     if (!isExtensionBridgeAvailable()) {
@@ -299,66 +322,6 @@ export const FloatingControlPanel: React.FC = () => {
     pointingProgress,
   ]);
 
-  // Mirror gesture/pause/telemetry state to in-page floating overlays
-  const hudGesture = currentGesture.replace(/\s*\(\d+%\)/, '');
-  const handText = !tracking.isCameraOn
-    ? 'Camera Off'
-    : tracking.modelError
-      ? 'Model Error'
-      : tracking.isModelLoading
-        ? 'Loading Model…'
-        : tracking.handCount > 0
-          ? `${tracking.handCount} ${tracking.handCount === 1 ? 'Hand' : 'Hands'} · ${tracking.landmarkCount} pts`
-          : 'No Hand';
-
-  const lastHudPayloadRef = useRef<string>('');
-  useEffect(() => {
-    if (!isExtensionBridgeAvailable()) return;
-    const key = `${hudGesture}|${lastAction}|${isPaused}|${handText}|${activeTabTitle}`;
-    if (lastHudPayloadRef.current === key) return;
-    lastHudPayloadRef.current = key;
-    void sendHudUpdate({
-      gesture: hudGesture,
-      lastAction,
-      paused: isPaused,
-      handText,
-      targetTab: activeTabTitle,
-    }).catch(() => {});
-  }, [hudGesture, lastAction, isPaused, handText, activeTabTitle]);
-
-  // Stream low-rate (~5 fps) webcam + landmark preview frames to the in-page overlays
-  useEffect(() => {
-    if (!tracking.isCameraOn || !isExtensionBridgeAvailable()) return;
-    const captureCanvas = document.createElement('canvas');
-    captureCanvas.width = 240;
-    captureCanvas.height = 135;
-    const cctx = captureCanvas.getContext('2d');
-    if (!cctx) return;
-
-    const timer = window.setInterval(() => {
-      const video = tracking.videoRef.current;
-      if (!video || video.readyState < 2) return;
-      cctx.save();
-      cctx.translate(captureCanvas.width, 0);
-      cctx.scale(-1, 1);
-      cctx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
-      cctx.restore();
-      if (canvasRef.current) {
-        cctx.drawImage(
-          canvasRef.current,
-          0,
-          0,
-          captureCanvas.width,
-          captureCanvas.height
-        );
-      }
-      const frameDataUrl = captureCanvas.toDataURL('image/jpeg', 0.55);
-      void sendHudUpdate({ frameDataUrl }).catch(() => {});
-    }, 200);
-
-    return () => window.clearInterval(timer);
-  }, [tracking.isCameraOn, tracking.videoRef]);
-
   const handleToggleLiveControl = () => {
     const currentlyActive = liveControlEnabled && !isPaused;
     const next = !currentlyActive;
@@ -423,66 +386,82 @@ export const FloatingControlPanel: React.FC = () => {
     }
   };
 
-  // Pointer-based dragging for the floating Chrome window header
-  const handleDragPointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragStateRef.current = {
-      dragging: true,
-      offsetX: e.screenX - window.screenX,
-      offsetY: e.screenY - window.screenY,
-      lastMoveAt: 0,
-    };
-  };
-
-  const handleDragPointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const drag = dragStateRef.current;
-    if (!drag.dragging) return;
-    const now = performance.now();
-    if (now - drag.lastMoveAt < 28) return;
-    drag.lastMoveAt = now;
-
-    const nextLeft = e.screenX - drag.offsetX;
-    const nextTop = e.screenY - drag.offsetY;
-
-    if (isExtensionBridgeAvailable()) {
-      void moveFloatingWindow(nextLeft, nextTop).catch(() => {});
-    } else {
-      try {
-        window.moveTo(nextLeft, nextTop);
-      } catch {
-        // Ignore browser moveTo restriction
-      }
-    }
-  };
-
-  const handleDragPointerUp = (e: React.PointerEvent<HTMLElement>) => {
-    dragStateRef.current.dragging = false;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // Ignore release errors
-    }
-  };
-
   const missingPermission =
     isConnected && activeTabInfo?.hasWebsitePermission === false;
   const targetControllable = isControllableWebpageTab(activeTabInfo);
 
+  if (overlayMode) {
+    const startOverlayDrag = (event: React.PointerEvent<HTMLElement>) => {
+      if ((event.target as HTMLElement).closest('button')) return;
+      overlayDragRef.current = { x: event.screenX, y: event.screenY };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    };
+    const moveOverlayDrag = (event: React.PointerEvent<HTMLElement>) => {
+      const last = overlayDragRef.current;
+      if (!last) return;
+      window.parent.postMessage({
+        source: 'VISUALFLOW_FLOATING_PANEL',
+        type: 'DRAG',
+        dx: event.screenX - last.x,
+        dy: event.screenY - last.y,
+      }, '*');
+      overlayDragRef.current = { x: event.screenX, y: event.screenY };
+    };
+    const endOverlayDrag = () => { overlayDragRef.current = null; };
+    const toggleMinimized = () => window.parent.postMessage({
+      source: 'VISUALFLOW_FLOATING_PANEL', type: 'MINIMIZE',
+    }, '*');
+
+    return (
+      <div className="w-[320px] overflow-hidden rounded-[14px] border border-white/90 bg-gradient-to-b from-[#FAF0F4] via-[#F5EFF7] to-[#EFEAF5] p-2 font-sans text-ink shadow-2xl">
+        <header
+          onPointerDown={startOverlayDrag}
+          onPointerMove={moveOverlayDrag}
+          onPointerUp={endOverlayDrag}
+          onPointerCancel={endOverlayDrag}
+          className="mb-1.5 flex h-7 touch-none items-center justify-between rounded-lg bg-white/90 px-2.5"
+          title="Drag to reposition"
+        >
+          <span className="font-serif text-[13px] font-semibold">Visual<span className="italic text-burgundy">Flow</span></span>
+          <div className="flex items-center gap-1">
+            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] text-muted">{tracking.handCount ? `${tracking.handCount} hand${tracking.handCount > 1 ? 's' : ''}` : 'Camera live'}</span>
+            <button type="button" onClick={toggleMinimized} className="grid h-6 w-6 place-items-center rounded-md text-muted hover:bg-blush/60" aria-label={overlayMinimized ? 'Expand controller' : 'Minimize controller'}>
+              {overlayMinimized ? '□' : '−'}
+            </button>
+            <button type="button" onClick={handleCloseWindow} className="grid h-6 w-6 place-items-center rounded-md text-muted hover:bg-blush/60 hover:text-burgundy" aria-label="Close controller"><X className="h-3.5 w-3.5" /></button>
+          </div>
+        </header>
+        {!overlayMinimized && <>
+          <div ref={previewBoxRef} className="relative h-[142px] w-full overflow-hidden rounded-lg border border-line/70 bg-[#2B2629]">
+            <video ref={tracking.videoRef} autoPlay playsInline muted aria-label="Live webcam preview" style={{ transform: 'scaleX(-1)' }} className="block h-full w-full object-cover" />
+            <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 h-full w-full" />
+            {!tracking.isCameraOn && <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 bg-[#3A3237] px-3 text-center text-white">
+              {tracking.cameraStatus === 'loading' ? <Loader2 className="h-5 w-5 animate-spin text-pink-400" /> : <><span className="text-[10px]">{tracking.cameraError ?? 'Camera permission required'}</span><button onClick={tracking.retryCamera} className="rounded-full bg-burgundy px-2 py-0.5 text-[10px]">Retry</button></>}
+            </div>}
+            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white">{currentGesture}</span>
+          </div>
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
+            <span className="max-w-[205px] truncate text-muted">{activeTabTitle}</span>
+            <span className="max-w-[95px] truncate font-medium text-burgundy">{lastAction}</span>
+          </div>
+          <div className="mt-1.5 flex gap-1.5">
+            <button onClick={handleToggleLiveControl} className={`flex-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-white ${liveControlEnabled && !isPaused ? 'bg-[#7A1E3A]' : 'bg-[#817983]'}`}>{liveControlEnabled && !isPaused ? 'Live On' : 'Live Off'}</button>
+            <button onClick={handleTogglePause} disabled={!liveControlEnabled} className="flex-1 rounded-lg bg-[#982949] px-2 py-1 text-[10px] font-semibold text-white disabled:opacity-50">{isPaused ? 'Resume' : 'Pause'}</button>
+          </div>
+        </>}
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen w-full select-none flex-col justify-between bg-gradient-to-b from-[#FAF0F4] via-[#F5EFF7] to-[#EFEAF5] p-3 text-ink">
       <div className="space-y-2.5">
-        {/* Draggable Title Bar */}
+        {/* Controller Title Bar */}
         <header
-          onPointerDown={handleDragPointerDown}
-          onPointerMove={handleDragPointerMove}
-          onPointerUp={handleDragPointerUp}
-          onPointerCancel={handleDragPointerUp}
-          className="flex cursor-grab items-center justify-between rounded-2xl border border-white/90 bg-card/95 px-3 py-2 shadow-tile active:cursor-grabbing"
-          title="Drag to reposition floating controller"
+          className="flex items-center justify-between rounded-2xl border border-white/90 bg-card/95 px-3 py-2 shadow-tile"
+          title="Resize the VisualFlow panel using Chrome's side panel divider"
         >
           <div className="flex items-center gap-2">
-            <GripHorizontal className="h-4 w-4 text-muted" />
             <span className="font-serif text-[15.5px] font-semibold text-ink">
               Visual<span className="italic text-burgundy">Flow</span>
             </span>

@@ -6,7 +6,6 @@ import {
   ExtensionControlState,
   ExtensionRuntimeMessage,
   FloatingWindowStatusResult,
-  HudState,
 } from '../communication/messageTypes';
 import {
   handleRuntimeMessage,
@@ -15,9 +14,8 @@ import {
 } from './messageHandler';
 
 const STORAGE_KEY = 'visualflow_extension_state';
-const FLOATING_WINDOW_STORAGE_KEY = 'visualflow_floating_window_id';
-const FLOATING_WINDOW_WIDTH = 348;
-const FLOATING_WINDOW_HEIGHT = 486;
+const FLOATING_WINDOW_STORAGE_KEY = 'visualflow_floating_tab_id';
+const FLOATING_ORIGIN_STORAGE_KEY = 'visualflow_floating_origin';
 
 const VISUALFLOW_TAB_PATTERNS = [
   'http://localhost:5173/*',
@@ -146,6 +144,10 @@ async function broadcastStateToWebsiteTabs(state: ExtensionControlState): Promis
   } catch {
     // Ignore tab query failures
   }
+  chrome.runtime.sendMessage(
+    { type: 'VF_STATE_SYNC', payload: state } satisfies ExtensionRuntimeMessage,
+    () => { void chrome.runtime.lastError; }
+  );
 }
 
 async function broadcastActiveTabInfo(): Promise<void> {
@@ -197,6 +199,7 @@ async function broadcastActiveTabInfo(): Promise<void> {
         });
       }
     }
+    chrome.runtime.sendMessage(message, () => { void chrome.runtime.lastError; });
   } catch (error) {
     console.error('Failed to broadcast active tab information:', error);
   }
@@ -333,14 +336,13 @@ async function getFloatingWindowStatus(): Promise<FloatingWindowStatusResult> {
 
   if (typeof storedWindowId === 'number') {
     try {
-      const win = await chrome.windows.get(storedWindowId, { populate: true });
-      if (win && typeof win.id === 'number') {
-        const firstTab = win.tabs?.[0];
+      const tab = await chrome.tabs.get(storedWindowId);
+      if (tab && typeof tab.id === 'number') {
         return {
           success: true,
           open: true,
-          windowId: win.id,
-          tabId: firstTab?.id,
+          windowId: tab.windowId,
+          tabId: tab.id,
         };
       }
     } catch {
@@ -348,84 +350,7 @@ async function getFloatingWindowStatus(): Promise<FloatingWindowStatusResult> {
     }
   }
 
-  // Fallback scan in case service worker restarted and window is still open
-  try {
-    const popupWindows = await chrome.windows.getAll({
-      populate: true,
-      windowTypes: ['popup'],
-    });
-    for (const win of popupWindows) {
-      const floatingTab = win.tabs?.find((t) =>
-        t.url?.includes('/floating-control')
-      );
-      if (win.id !== undefined && floatingTab) {
-        await chrome.storage.local.set({
-          [FLOATING_WINDOW_STORAGE_KEY]: win.id,
-        });
-        return {
-          success: true,
-          open: true,
-          windowId: win.id,
-          tabId: floatingTab.id,
-        };
-      }
-    }
-  } catch {
-    // Ignore window scan errors
-  }
-
   return { success: true, open: false };
-}
-
-const hudSnapshot: {
-  gesture: string;
-  lastAction: string;
-  paused: boolean | null;
-  handText: string;
-  targetTab: string;
-  frameDataUrl: string;
-} = {
-  gesture: 'Waiting for hand',
-  lastAction: 'Ready',
-  paused: null,
-  handText: 'No Hand',
-  targetTab: 'Active Tab',
-  frameDataUrl: '',
-};
-
-async function buildHudState(): Promise<HudState> {
-  const state = await readStoredState();
-  const floating = await getFloatingWindowStatus();
-  return {
-    visible: floating.open,
-    gesture: hudSnapshot.gesture,
-    lastAction: hudSnapshot.lastAction,
-    controlsEnabled: state.controlsEnabled,
-    isPaused: hudSnapshot.paused ?? state.isPaused,
-    handText: hudSnapshot.handText,
-    targetTab: hudSnapshot.targetTab,
-    frameDataUrl: hudSnapshot.frameDataUrl,
-  };
-}
-
-async function broadcastHudState(): Promise<void> {
-  try {
-    const hud = await buildHudState();
-    const tabs = await chrome.tabs.query({ url: WEBSITE_ORIGINS });
-    for (const tab of tabs) {
-      if (typeof tab.id === 'number' && !isVisualFlowDashboardUrl(tab.url)) {
-        chrome.tabs.sendMessage(
-          tab.id,
-          { type: 'VF_HUD_STATE', payload: hud } satisfies ExtensionRuntimeMessage,
-          () => {
-            void chrome.runtime.lastError;
-          }
-        );
-      }
-    }
-  } catch {
-    // Ignore HUD broadcast errors
-  }
 }
 
 async function broadcastFloatingWindowStatus(
@@ -450,21 +375,39 @@ async function broadcastFloatingWindowStatus(
   } catch {
     // Ignore broadcast errors
   }
-  await broadcastHudState();
+  chrome.runtime.sendMessage(
+    { type: 'VF_FLOATING_WINDOW_CHANGED', payload: status } satisfies ExtensionRuntimeMessage,
+    () => { void chrome.runtime.lastError; }
+  );
 }
 
 async function openFloatingControlWindow(
-  dashboardOrigin?: string
+  dashboardOrigin?: string,
+  requestedTabId?: number
 ): Promise<FloatingWindowStatusResult> {
-  const existing = await getFloatingWindowStatus();
-  if (existing.open && typeof existing.windowId === 'number') {
-    await chrome.windows.update(existing.windowId, {
-      focused: true,
-      drawAttention: false,
-    });
-    return existing;
+  let targetTab: chrome.tabs.Tab | undefined;
+  if (typeof requestedTabId === 'number') {
+    try {
+      targetTab = await chrome.tabs.get(requestedTabId);
+    } catch {
+      targetTab = undefined;
+    }
   }
-
+  if (!targetTab) {
+    const active = await chrome.tabs.query({ active: true, windowType: 'normal', lastFocusedWindow: true });
+    targetTab = active.find((tab) => !isVisualFlowDashboardUrl(tab.url));
+    if (!targetTab) {
+      const all = await chrome.tabs.query({ windowType: 'normal' });
+      targetTab = all.find((tab) => isControllableWebUrl(tab.url));
+    }
+  }
+  if (!targetTab || typeof targetTab.id !== 'number' || !isControllableWebUrl(targetTab.url)) {
+    return { success: false, open: false, error: 'Open a regular webpage tab to use the VisualFlow camera controller.' };
+  }
+  const hasPermission = await chrome.permissions.contains({ origins: WEBSITE_ORIGINS });
+  if (!hasPermission) {
+    return { success: false, open: false, error: 'Grant Website Access to display the controller on this webpage.' };
+  }
   const state = await readStoredState();
   let origin = 'http://localhost:5173';
   try {
@@ -474,75 +417,65 @@ async function openFloatingControlWindow(
   } catch {
     origin = 'http://localhost:5173';
   }
-
-  const floatingUrl = `${origin}/floating-control`;
-
-  let left: number | undefined;
-  let top: number | undefined;
-  try {
-    const currentWin = await chrome.windows.getLastFocused({
-      windowTypes: ['normal'],
-    });
-    if (
-      typeof currentWin.left === 'number' &&
-      typeof currentWin.width === 'number' &&
-      typeof currentWin.top === 'number'
-    ) {
-      left = Math.max(
-        16,
-        currentWin.left + currentWin.width - FLOATING_WINDOW_WIDTH - 24
-      );
-      top = Math.max(24, currentWin.top + 72);
-    }
-  } catch {
-    // Use browser default placement
+  const previous = await getFloatingWindowStatus();
+  if (previous.open && typeof previous.tabId === 'number' && previous.tabId !== targetTab.id) {
+    await hideFloatingPanelInTab(previous.tabId);
+    await new Promise((resolve) => setTimeout(resolve, 120));
   }
-
-  const createOptions: chrome.windows.CreateData = {
-    url: floatingUrl,
-    type: 'popup',
-    width: FLOATING_WINDOW_WIDTH,
-    height: FLOATING_WINDOW_HEIGHT,
-    focused: true,
-    ...(typeof left === 'number' ? { left } : {}),
-    ...(typeof top === 'number' ? { top } : {}),
-  };
-
-  const createdWindow = await chrome.windows.create(createOptions);
-
-  if (!createdWindow || typeof createdWindow.id !== 'number') {
-    return {
-      success: false,
-      open: false,
-      error: 'Unable to create floating control window.',
-    };
-  }
-
   await chrome.storage.local.set({
-    [FLOATING_WINDOW_STORAGE_KEY]: createdWindow.id,
+    [FLOATING_ORIGIN_STORAGE_KEY]: origin,
+    [FLOATING_WINDOW_STORAGE_KEY]: targetTab.id,
   });
-
   const status: FloatingWindowStatusResult = {
     success: true,
     open: true,
-    windowId: createdWindow.id,
-    tabId: createdWindow.tabs?.[0]?.id,
+    windowId: targetTab.windowId,
+    tabId: targetTab.id,
   };
-
   await broadcastFloatingWindowStatus(status);
+  try {
+    await showFloatingPanelInTab(targetTab.id, origin);
+  } catch (error) {
+    await chrome.storage.local.remove(FLOATING_WINDOW_STORAGE_KEY);
+    await broadcastFloatingWindowStatus({ success: true, open: false });
+    return { success: false, open: false, error: error instanceof Error ? error.message : 'Unable to show camera controller.' };
+  }
   return status;
 }
+
+async function showFloatingPanelInTab(tabId: number, dashboardOrigin: string): Promise<void> {
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: 'VF_FLOATING_PANEL_SHOW', dashboardOrigin });
+  } catch {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['content/content.js'] });
+    await chrome.tabs.sendMessage(tabId, { type: 'VF_FLOATING_PANEL_SHOW', dashboardOrigin });
+  }
+}
+
+function hideFloatingPanelInTab(tabId: number): Promise<void> {
+  return new Promise((resolve) => {
+    chrome.tabs.sendMessage(tabId, { type: 'VF_FLOATING_PANEL_HIDE' }, () => {
+      void chrome.runtime.lastError;
+      resolve();
+    });
+  });
+}
+
+chrome.action.onClicked.addListener((tab) => {
+  void chrome.permissions.request({ origins: WEBSITE_ORIGINS }).then((granted) => {
+    if (granted && typeof tab.id === 'number') {
+      return openFloatingControlWindow(undefined, tab.id);
+    }
+    return undefined;
+  }).catch(() => {});
+});
 
 async function closeFloatingControlWindow(): Promise<FloatingWindowStatusResult> {
   const existing = await getFloatingWindowStatus();
   await chrome.storage.local.remove(FLOATING_WINDOW_STORAGE_KEY);
 
-  if (existing.open && typeof existing.windowId === 'number') {
-    try {
-      await chrome.windows.remove(existing.windowId);
-    } catch {
-      // Already closed
-    }
+  if (existing.open && typeof existing.tabId === 'number') {
+    await hideFloatingPanelInTab(existing.tabId);
   }
 
   const closedStatus: FloatingWindowStatusResult = {
@@ -553,10 +486,10 @@ async function closeFloatingControlWindow(): Promise<FloatingWindowStatusResult>
   return closedStatus;
 }
 
-chrome.windows.onRemoved.addListener((closedWindowId) => {
+chrome.tabs.onRemoved.addListener((closedTabId) => {
   void (async () => {
     const stored = await chrome.storage.local.get(FLOATING_WINDOW_STORAGE_KEY);
-    if (stored[FLOATING_WINDOW_STORAGE_KEY] === closedWindowId) {
+    if (stored[FLOATING_WINDOW_STORAGE_KEY] === closedTabId) {
       await chrome.storage.local.remove(FLOATING_WINDOW_STORAGE_KEY);
       await broadcastFloatingWindowStatus({ success: true, open: false });
     }
@@ -565,8 +498,19 @@ chrome.windows.onRemoved.addListener((closedWindowId) => {
 
 // Refocus floating window lightly when user requests or keep active tab broadcasts flowing
 // Detect when the user switches browser tabs.
-chrome.tabs.onActivated.addListener(() => {
+chrome.tabs.onActivated.addListener(({ tabId }) => {
   void broadcastActiveTabInfo();
+  void (async () => {
+    const status = await getFloatingWindowStatus();
+    if (!status.open) return;
+    const stored = await chrome.storage.local.get(FLOATING_ORIGIN_STORAGE_KEY);
+    const origin = (stored[FLOATING_ORIGIN_STORAGE_KEY] as string | undefined) ?? 'http://localhost:5173';
+    const result = await openFloatingControlWindow(origin, tabId);
+    if (!result.open) {
+      await chrome.storage.local.remove(FLOATING_WINDOW_STORAGE_KEY);
+      await broadcastFloatingWindowStatus({ success: true, open: false });
+    }
+  })();
 });
 
 // Detect navigation and URL changes, and verify content script on newly loaded HTTP/HTTPS pages.
@@ -586,6 +530,11 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
             files: ['content/content.js'],
           })
           .catch(() => {});
+      }
+      const owner = await chrome.storage.local.get(FLOATING_WINDOW_STORAGE_KEY);
+      if (owner[FLOATING_WINDOW_STORAGE_KEY] === tabId) {
+        const origin = await chrome.storage.local.get(FLOATING_ORIGIN_STORAGE_KEY);
+        await showFloatingPanelInTab(tabId, (origin[FLOATING_ORIGIN_STORAGE_KEY] as string | undefined) ?? 'http://localhost:5173');
       }
     })();
   }
@@ -621,22 +570,6 @@ chrome.runtime.onMessage.addListener(
       return true;
     }
 
-    if (message?.type === 'VF_HUD_UPDATE') {
-      if (typeof message.gesture === 'string') hudSnapshot.gesture = message.gesture;
-      if (typeof message.lastAction === 'string') hudSnapshot.lastAction = message.lastAction;
-      if (typeof message.paused === 'boolean') hudSnapshot.paused = message.paused;
-      if (typeof message.handText === 'string') hudSnapshot.handText = message.handText;
-      if (typeof message.targetTab === 'string') hudSnapshot.targetTab = message.targetTab;
-      if (typeof message.frameDataUrl === 'string') hudSnapshot.frameDataUrl = message.frameDataUrl;
-      void broadcastHudState().then(() => sendResponse({ success: true }));
-      return true;
-    }
-
-    if (message?.type === 'VF_HUD_GET') {
-      void buildHudState().then(sendResponse);
-      return true;
-    }
-
     if (message?.type === 'VF_OPEN_FLOATING_WINDOW') {
       void openFloatingControlWindow(message.dashboardOrigin).then(sendResponse);
       return true;
@@ -653,31 +586,16 @@ chrome.runtime.onMessage.addListener(
     }
 
     if (message?.type === 'VF_MOVE_FLOATING_WINDOW') {
-      void (async () => {
-        try {
-          const targetWindowId =
-            message.windowId ??
-            sender.tab?.windowId ??
-            (await getFloatingWindowStatus()).windowId;
-
-          if (typeof targetWindowId !== 'number') {
-            sendResponse({ success: false, open: false });
-            return;
-          }
-
-          await chrome.windows.update(targetWindowId, {
-            left: Math.round(message.left),
-            top: Math.round(message.top),
+      void getFloatingWindowStatus().then((status) => {
+        if (typeof status.tabId === 'number') {
+          chrome.tabs.sendMessage(status.tabId, {
+            type: 'VF_FLOATING_PANEL_MOVE',
+            left: message.left,
+            top: message.top,
           });
-          sendResponse({
-            success: true,
-            open: true,
-            windowId: targetWindowId,
-          });
-        } catch {
-          sendResponse({ success: false, open: false });
         }
-      })();
+        sendResponse(status);
+      });
       return true;
     }
 
@@ -744,8 +662,6 @@ chrome.runtime.onMessage.addListener(
 
         await writeStoredState(updated);
         await broadcastStateToWebsiteTabs(updated);
-        hudSnapshot.paused = null;
-        await broadcastHudState();
         sendResponse(updated);
       })();
       return true;

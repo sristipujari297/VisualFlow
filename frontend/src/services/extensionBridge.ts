@@ -111,7 +111,6 @@ type BridgeRequestType =
   | 'VF_CLOSE_FLOATING_WINDOW'
   | 'VF_GET_FLOATING_WINDOW_STATUS'
   | 'VF_MOVE_FLOATING_WINDOW'
-  | 'VF_HUD_UPDATE';
 
 interface BridgeResponse {
   source: 'VISUALFLOW_EXTENSION';
@@ -134,6 +133,7 @@ interface BridgeResponse {
 }
 
 const RESPONSE_TIMEOUT = 5000;
+let cursorSequence = Date.now();
 
 let invalidatedRuntimeId: string | null = null;
 
@@ -274,6 +274,9 @@ export async function executeBrowserCommand(
   if (!result || typeof result.command !== 'string') {
     throw new Error('Invalid browser command response.');
   }
+  if (result.success !== true) {
+    throw new Error(result.error || `${payload.type} did not execute.`);
+  }
 
   return result;
 }
@@ -380,19 +383,32 @@ export async function moveWebpageCursor(
   normY: number,
   visible: boolean
 ): Promise<RemoteCursorResult> {
-  const response = await sendBridgeRequest('VF_CURSOR_MOVE', {
-    normX,
-    normY,
-    visible,
-  });
-
-  if (!response.success) {
-    throw new Error(response.error || 'Unable to move webpage cursor.');
+  const extensionAttr = document.documentElement.getAttribute(
+    'data-visualflow-extension'
+  );
+  if (extensionAttr !== 'installed' || isBridgeInvalidated()) {
+    throw new Error('VisualFlow Chrome Extension is not connected.');
   }
 
-  return (response.result as RemoteCursorResult | undefined) ?? {
-    success: true,
-  };
+  const requestId =
+    typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  window.postMessage(
+    {
+      source: 'VISUALFLOW_WEB',
+      type: 'VF_CURSOR_MOVE',
+      requestId,
+      normX,
+      normY,
+      visible,
+      sequence: ++cursorSequence,
+    },
+    window.location.origin
+  );
+
+  // Cursor motion is latest-frame-wins; it must not wait for a round-trip acknowledgement.
+  return { success: true };
 }
 
 /**
@@ -519,20 +535,6 @@ export async function moveFloatingWindow(
     left: Math.round(left),
     top: Math.round(top),
   });
-}
-
-/**
- * Pushes current gesture, telemetry, and preview frame to the in-page floating overlays.
- */
-export async function sendHudUpdate(update: {
-  gesture?: string;
-  lastAction?: string;
-  paused?: boolean;
-  handText?: string;
-  targetTab?: string;
-  frameDataUrl?: string;
-}): Promise<void> {
-  await sendBridgeRequest('VF_HUD_UPDATE', update);
 }
 
 /**

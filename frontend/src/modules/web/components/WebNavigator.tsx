@@ -551,8 +551,15 @@ export const WebNavigator: React.FC = () => {
         setStatusMessage('Floating Control Window closed — tracking resumed in dashboard.');
       } else {
         gestureControllerRef.current.reset();
-        await openFloatingWindow();
         setIsFloatingWindowOpen(true);
+        // Release the dashboard camera/tracker before the floating window mounts its owner.
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+        try {
+          await openFloatingWindow();
+        } catch (error) {
+          setIsFloatingWindowOpen(false);
+          throw error;
+        }
         setStatusMessage(
           'Floating Control Window launched — switch to any webpage tab and control freely.'
         );

@@ -6,8 +6,6 @@ import { ClickableElementInfo } from './clickController';
 
 const CURSOR_ID = 'visualflow-remote-cursor';
 const HIGHLIGHT_ATTR = 'data-visualflow-hover';
-const STYLE_ID = 'visualflow-remote-cursor-style';
-
 const VISUALFLOW_EXCLUSIONS = [
   '#visualflow-floating-panel',
   '#visualflow-remote-cursor',
@@ -27,55 +25,104 @@ const CLICKABLE_SELECTOR = [
 
 let lastHoveredElement: HTMLElement | null = null;
 let hideTimer: number | null = null;
+let cursorFrame: number | null = null;
+let latestCursorUpdate: { x: number; y: number; visible: boolean } | null = null;
+let lastCursorSequence = 0;
+let cursorElement: HTMLDivElement | null = null;
+let fullscreenListenerInstalled = false;
+let cursorCreationCount = 0;
+let lastRenderDiagnosticAt = 0;
 
-function ensureStyles(): void {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = `
-    #${CURSOR_ID} {
-      position: fixed;
-      left: 0;
-      top: 0;
-      width: 26px;
-      height: 26px;
-      border-radius: 9999px;
-      border: 2.5px solid #7A1E3A;
-      background: rgba(244, 214, 221, 0.52);
-      box-shadow: 0 4px 14px rgba(122, 30, 58, 0.35);
-      pointer-events: none;
-      z-index: 2147483647;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: transform 65ms ease-out, opacity 120ms ease;
-      opacity: 0;
-    }
-    #${CURSOR_ID}::after {
-      content: '';
-      width: 8px;
-      height: 8px;
-      border-radius: 9999px;
-      background: #7A1E3A;
-    }
-    [${HIGHLIGHT_ATTR}="true"] {
-      outline: 2.5px solid #A94463 !important;
-      outline-offset: 2px !important;
-    }
-  `;
-  (document.head || document.documentElement).appendChild(style);
+function applyCursorBaseStyles(cursor: HTMLDivElement): void {
+  const style = cursor.style;
+  style.setProperty('all', 'initial', 'important');
+  style.setProperty('position', 'fixed', 'important');
+  style.setProperty('left', '0', 'important');
+  style.setProperty('top', '0', 'important');
+  style.setProperty('display', 'block', 'important');
+  style.setProperty('visibility', 'visible', 'important');
+  style.setProperty('box-sizing', 'border-box', 'important');
+  style.setProperty('width', '26px', 'important');
+  style.setProperty('height', '26px', 'important');
+  style.setProperty('border-radius', '50%', 'important');
+  style.setProperty('border', '2.5px solid #7A1E3A', 'important');
+  style.setProperty(
+    'background',
+    'radial-gradient(circle, #7A1E3A 0 4px, rgba(244, 214, 221, 0.52) 4.5px)',
+    'important'
+  );
+  style.setProperty('box-shadow', '0 4px 14px rgba(122, 30, 58, 0.35)', 'important');
+  style.setProperty('pointer-events', 'none', 'important');
+  style.setProperty('z-index', '2147483647', 'important');
+  style.setProperty('will-change', 'transform', 'important');
+  style.setProperty('transition', 'opacity 120ms ease', 'important');
+  style.setProperty('opacity', '0', 'important');
+  cursor.setAttribute('aria-hidden', 'true');
+  cursor.setAttribute('data-visualflow-panel', 'true');
+}
+
+function getCursorContainer(): HTMLElement {
+  const fullscreenElement = document.fullscreenElement as HTMLElement | null;
+  if (fullscreenElement && fullscreenElement.tagName !== 'VIDEO') {
+    return fullscreenElement;
+  }
+  return document.documentElement;
+}
+
+function attachCursor(cursor: HTMLDivElement): void {
+  const container = getCursorContainer();
+  if (cursor.parentElement !== container) container.appendChild(cursor);
 }
 
 function getOrCreateCursor(): HTMLDivElement {
-  ensureStyles();
-  let el = document.getElementById(CURSOR_ID) as HTMLDivElement | null;
-  if (!el) {
-    el = document.createElement('div');
-    el.id = CURSOR_ID;
-    el.setAttribute('data-visualflow-panel', 'true');
-    (document.body || document.documentElement).appendChild(el);
+  if (!cursorElement) {
+    cursorElement = document.getElementById(CURSOR_ID) as HTMLDivElement | null;
   }
-  return el;
+  if (!cursorElement) {
+    cursorElement = document.createElement('div');
+    cursorElement.id = CURSOR_ID;
+    cursorCreationCount += 1;
+    applyCursorBaseStyles(cursorElement);
+    console.debug('[VisualFlow cursor] DOM element created', { cursorCreationCount });
+  } else if (
+    cursorElement.style.getPropertyValue('position') !== 'fixed' ||
+    cursorElement.style.getPropertyPriority('z-index') !== 'important'
+  ) {
+    applyCursorBaseStyles(cursorElement);
+  }
+
+  attachCursor(cursorElement);
+  if (!fullscreenListenerInstalled) {
+    document.addEventListener('fullscreenchange', () => {
+      if (cursorElement) attachCursor(cursorElement);
+    });
+    fullscreenListenerInstalled = true;
+  }
+  return cursorElement;
+}
+
+function logCursorRender(cursor: HTMLDivElement, reason: string): void {
+  const now = Date.now();
+  if (now - lastRenderDiagnosticAt < 1000) return;
+  lastRenderDiagnosticAt = now;
+  const computed = window.getComputedStyle(cursor);
+  const rect = cursor.getBoundingClientRect();
+  console.debug('[VisualFlow cursor] render state', {
+    reason,
+    connected: cursor.isConnected,
+    created: cursorCreationCount,
+    parent: cursor.parentElement?.tagName,
+    fullscreenElement: document.fullscreenElement?.tagName ?? null,
+    rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    css: {
+      display: computed.display,
+      visibility: computed.visibility,
+      opacity: computed.opacity,
+      position: computed.position,
+      zIndex: computed.zIndex,
+      transform: computed.transform,
+    },
+  });
 }
 
 function clearHighlight(): void {
@@ -114,46 +161,77 @@ function summarizeElement(element: HTMLElement): ClickableElementInfo {
 export function updateRemoteCursor(
   normX: number,
   normY: number,
-  visible: boolean
+  visible: boolean,
+  sequence?: number
 ): { success: boolean; x: number; y: number; target?: ClickableElementInfo } {
-  const cursor = getOrCreateCursor();
-
-  if (!visible) {
-    cursor.style.opacity = '0';
-    clearHighlight();
-    return { success: true, x: 0, y: 0 };
-  }
-
-  const clampedX = Math.min(Math.max(normX, 0.01), 0.99);
-  const clampedY = Math.min(Math.max(normY, 0.01), 0.99);
-  const x = Math.round(clampedX * window.innerWidth);
-  const y = Math.round(clampedY * window.innerHeight);
-
-  cursor.style.transform = `translate3d(${x - 13}px, ${y - 13}px, 0)`;
-  cursor.style.opacity = '1';
-
-  if (hideTimer !== null) {
-    window.clearTimeout(hideTimer);
-  }
-  hideTimer = window.setTimeout(() => {
-    cursor.style.opacity = '0';
-    clearHighlight();
-  }, 1500);
-
-  const target = resolveClickableTargetAt(x, y);
-  if (target !== lastHoveredElement) {
-    clearHighlight();
-    if (target && target.matches(CLICKABLE_SELECTOR)) {
-      target.setAttribute(HIGHLIGHT_ATTR, 'true');
-      lastHoveredElement = target;
+  if (typeof sequence === 'number') {
+    if (sequence <= lastCursorSequence) {
+      return { success: true, x: 0, y: 0 };
     }
+    lastCursorSequence = sequence;
+  }
+
+  const clampedX = Math.min(Math.max(normX, 0), 1);
+  const clampedY = Math.min(Math.max(normY, 0), 1);
+  const { x, y } = mapNormalizedCursorToViewport(
+    clampedX,
+    clampedY,
+    window.innerWidth,
+    window.innerHeight
+  );
+  latestCursorUpdate = { x, y, visible };
+  if (cursorFrame === null) {
+    cursorFrame = window.requestAnimationFrame(renderLatestCursorUpdate);
   }
 
   return {
     success: true,
     x,
     y,
-    target: target ? summarizeElement(target) : undefined,
+  };
+}
+
+function renderLatestCursorUpdate(): void {
+  cursorFrame = null;
+  const update = latestCursorUpdate;
+  latestCursorUpdate = null;
+  if (!update) return;
+
+  const cursor = getOrCreateCursor();
+  if (!update.visible) {
+    cursor.style.setProperty('opacity', '0', 'important');
+    clearHighlight();
+    logCursorRender(cursor, 'hidden');
+    return;
+  }
+
+  const halfSize = 13;
+  cursor.style.setProperty(
+    'transform',
+    `translate3d(${update.x - halfSize}px, ${update.y - halfSize}px, 0)`,
+    'important'
+  );
+  cursor.style.setProperty('opacity', '1', 'important');
+  logCursorRender(cursor, 'visible');
+
+  if (hideTimer !== null) window.clearTimeout(hideTimer);
+  hideTimer = window.setTimeout(() => {
+    cursor.style.setProperty('opacity', '0', 'important');
+    clearHighlight();
+  }, 1500);
+}
+
+export function mapNormalizedCursorToViewport(
+  normX: number,
+  normY: number,
+  viewportWidth: number,
+  viewportHeight: number
+): { x: number; y: number } {
+  const clamp = (value: number) =>
+    Math.min(Math.max(Number.isFinite(value) ? value : 0, 0), 1);
+  return {
+    x: Math.round(clamp(normX) * Math.max(0, viewportWidth)),
+    y: Math.round(clamp(normY) * Math.max(0, viewportHeight)),
   };
 }
 
@@ -161,8 +239,8 @@ export function clickAtRemotePoint(
   normX: number,
   normY: number
 ): { success: boolean; message: string; element?: ClickableElementInfo } {
-  const clampedX = Math.min(Math.max(normX, 0.01), 0.99);
-  const clampedY = Math.min(Math.max(normY, 0.01), 0.99);
+  const clampedX = Math.min(Math.max(normX, 0), 1);
+  const clampedY = Math.min(Math.max(normY, 0), 1);
   const x = Math.round(clampedX * window.innerWidth);
   const y = Math.round(clampedY * window.innerHeight);
 

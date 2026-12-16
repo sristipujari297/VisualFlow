@@ -3,8 +3,7 @@ import {
   getClickableElements,
   clickElement,
 } from './clickController';
-
-import { initMiniHud, updateMiniHud } from './floatingPanel';
+import { hideFloatingPanel, showFloatingPanel } from './floatingPanel';
 
 import {
   clickAtRemotePoint,
@@ -52,6 +51,13 @@ import type {
 
   visualFlowWindow.__visualFlowContentScriptLoaded = true;
   visualFlowWindow.__visualFlowContentScriptRuntimeId = runtimeId;
+  const actionLogAt: Record<string, number> = {};
+  function logAction(type: string, result: unknown): void {
+    const now = Date.now();
+    if (type === 'VF_CURSOR_MOVE' && now - (actionLogAt[type] ?? 0) < 1000) return;
+    actionLogAt[type] = now;
+    console.debug('[VisualFlow content] action handled', { type, result });
+  }
 
   const VISUALFLOW_SELECTORS = [
     '#visualflow-floating-panel',
@@ -107,9 +113,14 @@ import type {
   // Listen for commands from the background service worker.
   chrome.runtime.onMessage.addListener(
     (message, _sender, sendResponse) => {
-      if (message?.type === 'VF_HUD_STATE') {
-        updateMiniHud(message.payload);
-        sendResponse({ ok: true });
+      if (message?.type === 'VF_FLOATING_PANEL_SHOW') {
+        showFloatingPanel(typeof message.dashboardOrigin === 'string' ? message.dashboardOrigin : undefined);
+        sendResponse({ success: true });
+        return false;
+      }
+      if (message?.type === 'VF_FLOATING_PANEL_HIDE') {
+        hideFloatingPanel();
+        sendResponse({ success: true });
         return false;
       }
 
@@ -166,7 +177,9 @@ import type {
           sendResponse({ success: false, error: 'Invalid cursor coordinates.' });
           return false;
         }
-        sendResponse(updateRemoteCursor(normX, normY, visible));
+        const result = updateRemoteCursor(normX, normY, visible, message.sequence);
+        logAction(message.type, result);
+        sendResponse(result);
         return false;
       }
 
@@ -177,7 +190,9 @@ import type {
           return false;
         }
         try {
-          sendResponse(clickAtRemotePoint(normX, normY));
+          const result = clickAtRemotePoint(normX, normY);
+          logAction(message.type, result);
+          sendResponse(result);
         } catch (error) {
           sendResponse({
             success: false,
@@ -245,6 +260,7 @@ import type {
           command,
         };
 
+        logAction(message.type, result);
         sendResponse(result);
       } catch (error) {
         const result: PageScrollResult = {
@@ -262,8 +278,6 @@ import type {
       return false;
     }
   );
-
-  initMiniHud();
 
   console.info(
     '[VisualFlow] Content script initialized.',
