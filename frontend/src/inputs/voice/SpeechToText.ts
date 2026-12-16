@@ -1,0 +1,67 @@
+interface SpeechRecognitionSession {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  onresult: ((event: {
+    results: ArrayLike<ArrayLike<{ transcript: string }>>
+  }) => void) | null
+  onerror: ((event: { error: string }) => void) | null
+  onend: (() => void) | null
+  start(): void
+  abort(): void
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionSession
+
+export function listenForCommand(callbacks: {
+  onTranscript: (transcript: string) => void
+  onError: (message: string) => void
+  onEnd: () => void
+}): (() => void) | null {
+  const browser = window as Window & {
+    SpeechRecognition?: SpeechRecognitionConstructor
+    webkitSpeechRecognition?: SpeechRecognitionConstructor
+  }
+  const Recognition = browser.SpeechRecognition ?? browser.webkitSpeechRecognition
+
+  if (!Recognition) {
+    callbacks.onError('Speech recognition is unavailable in this browser.')
+    return null
+  }
+
+  const recognition = new Recognition()
+  recognition.lang = 'en-IN'
+  recognition.continuous = false
+  recognition.interimResults = false
+
+  recognition.onresult = (event) => {
+    const transcript = event.results[0]?.[0]?.transcript.trim()
+    if (transcript) callbacks.onTranscript(transcript)
+  }
+
+  recognition.onerror = ({ error }) => {
+    if (error === 'not-allowed' || error === 'service-not-allowed') {
+      callbacks.onError('Microphone access was blocked. Check your browser permissions.')
+    } else if (error === 'no-speech') {
+      callbacks.onError('No speech detected. Try again.')
+    } else {
+      callbacks.onError(`Speech recognition failed (${error}). Try again.`)
+    }
+  }
+
+  recognition.onend = callbacks.onEnd
+
+  try {
+    recognition.start()
+  } catch {
+    callbacks.onError('Could not start speech recognition. Try again.')
+    return null
+  }
+
+  return () => {
+    recognition.onresult = null
+    recognition.onerror = null
+    recognition.onend = null
+    recognition.abort()
+  }
+}
