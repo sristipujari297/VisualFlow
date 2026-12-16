@@ -1,91 +1,74 @@
+
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import LoadingScreen from '../components/LoadingScreen';
 import { getUserProfile } from '../services/profileService';
-import type { UserProfile } from '../services/profileService';
 
 export default function AuthCallbackPage() {
 
-    const { user, loading, signOut } = useAuth();
+    const { user, loading } = useAuth();
+    const navigate = useNavigate();
 
-    const [profile, setProfile] = useState<UserProfile | null>(null);
-    const [profileLoading, setProfileLoading] = useState(true);
     const [error, setError] = useState('');
 
     useEffect(() => {
-        if (!user) return;
+        if (loading || !user) return;
 
-        const fetchProfile = async () => {
+        let cancelled = false;
+
+        const redirectUser = async () => {
             try {
-                const data = await getUserProfile(user.id);
-                setProfile(data);
+                const profile = await getUserProfile(user.id);
+
+                if (cancelled) return;
+
+                if (profile.calibration_completed) {
+                    navigate('/dashboard', { replace: true });
+                } else {
+                    navigate('/setup', { replace: true });
+                }
+
             } catch (err) {
                 console.error(err);
-                setError('Unable to retrieve user profile.');
-            } finally {
-                setProfileLoading(false);
+
+                if (!cancelled) {
+                    setError('Unable to retrieve user profile.');
+                }
             }
         };
 
-        fetchProfile();
-    }, [user]);
+        redirectUser();
+
+        return () => {
+            cancelled = true;
+        };
+
+    }, [user, loading, navigate]);
 
     if (loading) {
-        return <h2>Signing you in...</h2>;
+        return <LoadingScreen message="Signing you in..." />;
     }
 
     if (!user) {
-        return <h2>Authentication unsuccessful.</h2>;
-    }
-
-    if (profileLoading) {
-        return <h2>Loading your profile...</h2>;
-    }
-
-    return (
-        <div>
-            <h1>Authentication successful!</h1>
-
-            <h2>Welcome, {user.user_metadata.full_name}</h2>
-            <p>Email: {user.email}</p>
-
-            {error && <p>{error}</p>}
-
-            {profile && (
-                <div>
-                    <h2>Database Profile</h2>
-
-                    <p>Name: {profile.full_name}</p>
-                    <p>Email: {profile.email}</p>
-
-                    <p>Head Tracking:
-                        {profile.head_tracking_enabled ? ' Yes' : ' No'}
-                    </p>
-
-                    <p>Hand Tracking:
-                        {profile.hand_tracking_enabled ? ' Yes' : ' No'}
-                    </p>
-
-                    <p>Voice Control:
-                        {profile.voice_control_enabled ? ' Yes' : ' No'}
-                    </p>
-
-                    <p>Calibration Completed:
-                        {profile.calibration_completed ? ' Yes' : ' No'}
-                    </p>
-                </div>
-            )}
-
-            <div style={{ margin: '16px 0' }}>
-                <Link to="/setup">Continue to setup</Link>
+        return (
+            <div>
+                <h2>Authentication unsuccessful.</h2>
+                <Link to="/login">Return to login</Link>
             </div>
+        );
+    }
 
-            <button onClick={async () => {
-                await signOut();
-                window.location.href = '/';
-            }}>
-                Sign out and return home
-            </button>
-        </div>
-    );
+    if (error) {
+        return (
+            <div>
+                <h2>{error}</h2>
+                <button onClick={() => window.location.reload()}>
+                    Try again
+                </button>
+            </div>
+        );
+    }
+
+    return <LoadingScreen message="Preparing your VisualFlow experience..." />;
 }

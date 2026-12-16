@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, Hand, Mic, User } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import LoadingScreen from '../components/LoadingScreen';
 import {
   getUserProfile,
   updateUserPreferences,
@@ -160,16 +161,11 @@ export const SetupPage: React.FC = () => {
   };
 
   if (authLoading || (!user && !authLoading)) {
-    return (
-      <div className="setup-page">
-        <main className="setup-main">
-          <div className="setup-loading" role="status" aria-live="polite">
-            <span className="setup-spinner" aria-hidden="true" />
-            <span>Checking your session...</span>
-          </div>
-        </main>
-      </div>
-    );
+    return <LoadingScreen message="Checking your session..." />;
+  }
+
+  if (profileLoading) {
+    return <LoadingScreen message="Loading your preferences..." />;
   }
 
   return (
@@ -203,13 +199,7 @@ export const SetupPage: React.FC = () => {
       </header>
 
       <main className="setup-main">
-        {profileLoading ? (
-          <div className="setup-loading" role="status" aria-live="polite">
-            <span className="setup-spinner" aria-hidden="true" />
-            <span>Loading your preferences...</span>
-          </div>
-        ) : (
-          <>
+        <>
             <div className="setup-intro">
               <p className="setup-eyebrow">PERSONALIZE YOUR EXPERIENCE</p>
               <h1 className="setup-title">How would you like to interact?</h1>
@@ -290,7 +280,6 @@ export const SetupPage: React.FC = () => {
               </p>
             </div>
           </>
-        )}
       </main>
     </div>
   );

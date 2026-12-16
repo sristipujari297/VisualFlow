@@ -880,3 +880,121 @@ body {
     transform: none !important;
   }
 }
+
+/* Dashboard Account Dropdown */
+.dashboard .user-menu {
+  position: relative;
+}
+
+.dashboard .user-pill {
+  cursor: pointer;
+  max-width: 14rem;
+}
+
+.dashboard .user-pill__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard .user-pill__avatar-img {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 9999px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.dashboard .user-pill__avatar--initials {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 9999px;
+  background: var(--burgundy);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dashboard .user-dropdown {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: 15.5rem;
+  max-width: calc(100vw - 2rem);
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.9rem;
+  box-shadow: 0 16px 36px rgba(45, 28, 32, 0.14);
+  padding: 0.5rem;
+  z-index: 40;
+}
+
+.dashboard .user-dropdown__header {
+  padding: 0.5rem 0.65rem;
+}
+
+.dashboard .user-dropdown__name {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard .user-dropdown__email {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard .user-dropdown__divider {
+  height: 1px;
+  margin: 0.35rem 0;
+  background: var(--border-subtle);
+}
+
+.dashboard .user-dropdown__error {
+  margin: 0.25rem 0.4rem 0.4rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 0.5rem;
+  background: rgba(180, 35, 58, 0.08);
+  color: #8c192c;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.dashboard .user-dropdown__signout {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: var(--burgundy);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 150ms ease;
+}
+
+.dashboard .user-dropdown__signout:hover:not(:disabled) {
+  background: rgba(122, 28, 54, 0.08);
+}
+
+.dashboard .user-dropdown__signout:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

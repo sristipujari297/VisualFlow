@@ -7,6 +7,8 @@ import RegisterPage from './pages/RegisterPage';
 import SetupPage from './pages/SetupPage';
 import AuthCallbackPage from './pages/AuthCallbackPage';
 
+import ProtectedRoute from './components/ProtectedRoute';
+
 import Sidebar from './components/layout/Sidebar';
 import Dashboard from './pages/Dashboard';
 import './dashboard.css';
@@ -20,7 +22,14 @@ export function App() {
 
       <Route path="/register" element={<RegisterPage />} />
 
-      <Route path="/setup" element={<SetupPage />} />
+      <Route
+        path="/setup"
+        element={
+          <ProtectedRoute>
+            <SetupPage />
+          </ProtectedRoute>
+        }
+      />
 
       <Route
         path="/auth/callback"
@@ -30,10 +39,12 @@ export function App() {
       <Route
         path="/dashboard"
         element={
-          <div className="app-shell">
-            <Sidebar />
-            <Dashboard />
-          </div>
+          <ProtectedRoute>
+            <div className="app-shell">
+              <Sidebar />
+              <Dashboard />
+            </div>
+          </ProtectedRoute>
         }
       />
     </Routes>
@@ -41,4 +52,3 @@ export function App() {
 }
 
 export default App;
-

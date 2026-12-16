@@ -1,4 +1,8 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { LogOut } from 'lucide-react'
 import CommandPreview from '../components/controls/CommandPreview'
+import { useAuth } from '../contexts/AuthContext'
 
 import type { ReactNode } from 'react'
 
@@ -210,14 +214,90 @@ function StatusChip({ label, statusText, icon }: StatusItem) {
   )
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'U'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
 export default function Dashboard() {
+  const { user, signOut } = useAuth()
+  const navigate = useNavigate()
+
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [avatarError, setAvatarError] = useState(false)
+  const [isSigningOut, setIsSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState<string | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  const rawFullName =
+    (user?.user_metadata?.full_name as string | undefined) ||
+    (user?.user_metadata?.name as string | undefined) ||
+    user?.email?.split('@')[0] ||
+    'User'
+  const fullName = rawFullName.trim() || 'User'
+  const firstName = fullName.split(/\s+/)[0] || 'User'
+  const email = user?.email ?? ''
+  const avatarUrl =
+    (user?.user_metadata?.avatar_url as string | undefined) ||
+    (user?.user_metadata?.picture as string | undefined) ||
+    ''
+  const showAvatarImage = Boolean(avatarUrl) && !avatarError
+  const initials = getInitials(fullName)
+
+  useEffect(() => {
+    setAvatarError(false)
+  }, [avatarUrl])
+
+  useEffect(() => {
+    if (!menuOpen) return
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false)
+      }
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [menuOpen])
+
+  const handleSignOut = async () => {
+    if (isSigningOut) return
+    setSignOutError(null)
+    setIsSigningOut(true)
+    try {
+      await signOut()
+      setMenuOpen(false)
+      navigate('/', { replace: true })
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to sign out right now. Please try again.'
+      setSignOutError(message)
+      setIsSigningOut(false)
+    }
+  }
+
   return (
     <main className="dashboard" id="overview">
       <header className="dashboard-header">
         <div className="dashboard-header__top">
           <div>
             <h1 className="dashboard-title">
-              Welcome to <span className="dashboard-title__accent">VisualFlow</span>
+              Welcome, <span className="dashboard-title__accent">{firstName}!</span>
             </h1>
             <p className="dashboard-subtitle">
               Control your digital applications using head movements, hand gestures and voice commands.
@@ -234,23 +314,63 @@ export default function Dashboard() {
             >
               <BellIcon />
             </button>
-            <button
-              className="user-pill"
-              type="button"
-              disabled
-              title="Account controls are not wired up yet"
-            >
-              <span className="user-pill__avatar" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                  <circle cx="12" cy="8.5" r="3.5" />
-                  <path d="M5 19.5c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5" />
-                </svg>
-              </span>
-              <span>User</span>
-              <span className="user-pill__chevron">
-                <ChevronDownIcon />
-              </span>
-            </button>
+            <div className="user-menu" ref={menuRef}>
+              <button
+                className="user-pill"
+                type="button"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+              >
+                {showAvatarImage ? (
+                  <img
+                    className="user-pill__avatar-img"
+                    src={avatarUrl}
+                    alt=""
+                    onError={() => setAvatarError(true)}
+                  />
+                ) : (
+                  <span
+                    className="user-pill__avatar user-pill__avatar--initials"
+                    aria-hidden="true"
+                  >
+                    {initials}
+                  </span>
+                )}
+                <span className="user-pill__name">{fullName}</span>
+                <span className="user-pill__chevron" aria-hidden="true">
+                  <ChevronDownIcon />
+                </span>
+              </button>
+
+              {menuOpen && (
+                <div className="user-dropdown" role="menu" aria-label="Account menu">
+                  <div className="user-dropdown__header">
+                    <p className="user-dropdown__name">{fullName}</p>
+                    {email && <p className="user-dropdown__email">{email}</p>}
+                  </div>
+
+                  <div className="user-dropdown__divider" role="separator" />
+
+                  {signOutError && (
+                    <p className="user-dropdown__error" role="alert">
+                      {signOutError}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="user-dropdown__signout"
+                    onClick={handleSignOut}
+                    disabled={isSigningOut}
+                  >
+                    <LogOut size={15} strokeWidth={1.8} aria-hidden="true" />
+                    <span>{isSigningOut ? 'Signing out...' : 'Sign out'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
