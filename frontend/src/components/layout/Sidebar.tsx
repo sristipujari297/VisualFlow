@@ -1,10 +1,11 @@
+import { Link, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 
 interface NavItem {
   id: string
   label: string
   icon: ReactNode
-  active?: boolean
+  to?: string
   disabled?: boolean
 }
 
@@ -89,8 +90,8 @@ function SettingsIcon() {
 }
 
 const primaryNavItems: NavItem[] = [
-  { id: 'overview', label: 'Overview', icon: <HomeIcon />, active: true },
-  { id: 'documents', label: 'Documents', icon: <DocumentIcon />, disabled: true },
+  { id: 'overview', label: 'Overview', icon: <HomeIcon />, to: '/dashboard' },
+  { id: 'documents', label: 'Documents', icon: <DocumentIcon />, to: '/documents' },
   { id: 'web-navigator', label: 'Web Navigator', icon: <GlobeIcon />, disabled: true },
   { id: 'email', label: 'Email', icon: <MailIcon />, disabled: true },
   { id: 'photos', label: 'Photos', icon: <PhotosIcon />, disabled: true },
@@ -102,13 +103,22 @@ const utilityNavItems: NavItem[] = [
   { id: 'settings', label: 'Settings', icon: <SettingsIcon />, disabled: true },
 ]
 
-function renderNavItem({ id, label, icon, active, disabled }: NavItem) {
-  if (active) {
+function renderNavItem(
+  { id, label, icon, to, disabled }: NavItem,
+  pathname: string
+) {
+  if (to) {
+    const isActive = pathname === to
     return (
-      <a className="nav-item nav-item--active" href={`#${id}`} key={id} aria-current="page">
+      <Link
+        className={`nav-item ${isActive ? 'nav-item--active' : ''}`}
+        to={to}
+        key={id}
+        aria-current={isActive ? 'page' : undefined}
+      >
         <span className="nav-item__icon">{icon}</span>
         <span>{label}</span>
-      </a>
+      </Link>
     )
   }
 
@@ -127,24 +137,26 @@ function renderNavItem({ id, label, icon, active, disabled }: NavItem) {
 }
 
 export default function Sidebar() {
+  const { pathname } = useLocation()
+
   return (
     <aside className="sidebar">
-      <a className="brand" href="#overview">
+      <Link className="brand" to="/dashboard">
         <span className="brand__icon">
           <PlayOutlineIcon />
         </span>
         <span className="brand__text">VisualFlow</span>
-      </a>
+      </Link>
 
       <nav className="sidebar-nav" aria-label="Dashboard navigation">
         <div className="sidebar-nav__group">
-          {primaryNavItems.map(renderNavItem)}
+          {primaryNavItems.map((item) => renderNavItem(item, pathname))}
         </div>
 
         <hr className="sidebar-divider" />
 
         <div className="sidebar-nav__group">
-          {utilityNavItems.map(renderNavItem)}
+          {utilityNavItems.map((item) => renderNavItem(item, pathname))}
         </div>
       </nav>
     </aside>

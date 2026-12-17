@@ -11,6 +11,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 
 import Sidebar from './components/layout/Sidebar';
 import Dashboard from './pages/Dashboard';
+import DocumentsPage from './pages/DocumentsPage';
 import './dashboard.css';
 
 export function App() {
@@ -43,6 +44,18 @@ export function App() {
             <div className="app-shell">
               <Sidebar />
               <Dashboard />
+            </div>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/documents"
+        element={
+          <ProtectedRoute>
+            <div className="app-shell">
+              <Sidebar />
+              <DocumentsPage />
             </div>
           </ProtectedRoute>
         }

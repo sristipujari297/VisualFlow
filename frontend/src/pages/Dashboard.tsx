@@ -405,24 +405,32 @@ export default function Dashboard() {
         </h2>
 
         <div className="module-grid">
-          {modules.map(({ id, name, description, tone, icon }) => (
-            <button
-              className={`module-card module-card--${tone}`}
-              type="button"
-              key={id}
-              aria-disabled="true"
-              title={`${name} module is not wired up yet`}
-            >
-              <div className="module-card__body">
-                <span className="module-card__icon">{icon}</span>
-                <h3 className="module-card__title">{name}</h3>
-                <p className="module-card__desc">{description}</p>
-              </div>
-              <span className="module-card__arrow" aria-hidden="true">
-                <ArrowRightIcon />
-              </span>
-            </button>
-          ))}
+          {modules.map(({ id, name, description, tone, icon }) => {
+            const isDocuments = id === 'documents'
+            return (
+              <button
+                className={`module-card module-card--${tone}`}
+                type="button"
+                key={id}
+                onClick={isDocuments ? () => navigate('/documents') : undefined}
+                aria-disabled={isDocuments ? undefined : 'true'}
+                title={
+                  isDocuments
+                    ? 'Open Documents'
+                    : `${name} module is not wired up yet`
+                }
+              >
+                <div className="module-card__body">
+                  <span className="module-card__icon">{icon}</span>
+                  <h3 className="module-card__title">{name}</h3>
+                  <p className="module-card__desc">{description}</p>
+                </div>
+                <span className="module-card__arrow" aria-hidden="true">
+                  <ArrowRightIcon />
+                </span>
+              </button>
+            )
+          })}
         </div>
       </section>
       <CommandPreview />
