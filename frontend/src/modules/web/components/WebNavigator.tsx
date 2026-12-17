@@ -225,6 +225,9 @@ export const WebNavigator: React.FC = () => {
       callbacks: {
         onOpenPalmPauseChange: (holdingPalm) => {
           setGesturePaused(holdingPalm);
+          void syncExtensionControlState({
+            isPaused: manualPaused || holdingPalm,
+          }).catch(() => {});
           if (holdingPalm && liveControlEnabled) {
             setLastAction('Control Paused (Open Palm)');
             setInteractionFeedback({

@@ -41,6 +41,8 @@ export const FloatingControlPanel: React.FC = () => {
   const [overlayMinimized, setOverlayMinimized] = useState(false);
 
   const isPaused = manualPaused || gesturePaused;
+  const gesturePausedRef = useRef(gesturePaused);
+  gesturePausedRef.current = gesturePaused;
   const pauseStateRef = useRef({ controlsEnabled: liveControlEnabled, isPaused, pauseEpoch: 0 });
   const localControlRevisionRef = useRef(0);
 
@@ -69,8 +71,10 @@ export const FloatingControlPanel: React.FC = () => {
       pauseStateRef.current = authoritative;
       setExtensionPauseState(authoritative);
       setLiveControlEnabled(authoritative.controlsEnabled);
-      setManualPaused(authoritative.isPaused);
-      if (!authoritative.isPaused) setGesturePaused(false);
+      if (!authoritative.isPaused) {
+        gesturePausedRef.current = false;
+        setGesturePaused(false);
+      }
     }).catch(() => {});
   }, []);
 
@@ -205,9 +209,14 @@ export const FloatingControlPanel: React.FC = () => {
           pauseStateRef.current = customEvent.detail;
           setExtensionPauseState(customEvent.detail);
           if (pauseChanged || epochAdvanced) {
-            setManualPaused(customEvent.detail.isPaused);
+            if (!customEvent.detail.isPaused || !gesturePausedRef.current) {
+              setManualPaused(customEvent.detail.isPaused);
+            }
           }
-          if (!customEvent.detail.isPaused) setGesturePaused(false);
+          if (!customEvent.detail.isPaused) {
+            gesturePausedRef.current = false;
+            setGesturePaused(false);
+          }
         }
       }
     };
@@ -331,6 +340,7 @@ export const FloatingControlPanel: React.FC = () => {
       targetTab: activeTabInfo,
       callbacks: {
         onOpenPalmPauseChange: (holdingPalm) => {
+          gesturePausedRef.current = holdingPalm;
           setGesturePaused(holdingPalm);
           updateSharedControlState({ isPaused: manualPaused || holdingPalm });
           if (holdingPalm && liveControlEnabled) {

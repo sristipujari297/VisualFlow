@@ -71,7 +71,8 @@ export class WebBrowserGestureController {
   private lastClickAt = 0;
 
   private openPalmHolding = false;
-  private openPalmClearFrames = 0;
+  private resumeGestureToIgnore: string | null = null;
+  private resumeGestureClearFrames = 0;
   private cursorWasVisible = false;
 
   private dwellStartAt: number | null = null;
@@ -90,7 +91,8 @@ export class WebBrowserGestureController {
 
   public reset(): void {
     this.openPalmHolding = false;
-    this.openPalmClearFrames = 0;
+    this.resumeGestureToIgnore = null;
+    this.resumeGestureClearFrames = 0;
     this.dwellStartAt = null;
     this.dwellClickedForHold = false;
     this.hideCursor();
@@ -226,21 +228,21 @@ export class WebBrowserGestureController {
       leftHand?.gesture?.id === 'open-palm' ||
       rightHand?.gesture?.id === 'open-palm';
 
-    // Open Palm hold-to-pause: engages immediately when Open Palm is shown
-    // and automatically clears once Open Palm is released for 3 frames.
+    // Open Palm pauses immediately; a classified non-palm gesture resumes.
     if (anyOpenPalm) {
-      this.openPalmClearFrames = 0;
       if (!this.openPalmHolding) {
         this.openPalmHolding = true;
+        this.resumeGestureToIgnore = null;
+        this.resumeGestureClearFrames = 0;
         if (this.cursorFromRawLandmarks) this.resetDwell(callbacks);
         else this.resetCursorAndDwell(callbacks);
         callbacks.onOpenPalmPauseChange(true);
       }
     } else if (this.openPalmHolding) {
-      this.openPalmClearFrames += 1;
-      if (this.openPalmClearFrames >= 3) {
+      if (activeGesture) {
         this.openPalmHolding = false;
-        this.openPalmClearFrames = 0;
+        this.resumeGestureToIgnore = activeGesture.id;
+        this.resumeGestureClearFrames = 0;
         callbacks.onOpenPalmPauseChange(false);
       }
     }
@@ -318,6 +320,26 @@ export class WebBrowserGestureController {
         });
       }
       this.dispatchCursor(this.smoothedNormX, this.smoothedNormY, true);
+    }
+
+    if (this.resumeGestureToIgnore) {
+      if (activeGesture?.id === this.resumeGestureToIgnore) {
+        this.resumeGestureClearFrames = 0;
+        this.resetDwell(callbacks);
+        return activeGesture;
+      }
+      if (activeGesture) {
+        this.resumeGestureToIgnore = null;
+        this.resumeGestureClearFrames = 0;
+      } else {
+        this.resumeGestureClearFrames += 1;
+        if (this.resumeGestureClearFrames >= 3) {
+          this.resumeGestureToIgnore = null;
+          this.resumeGestureClearFrames = 0;
+        }
+        this.resetDwell(callbacks);
+        return activeGesture;
+      }
     }
 
     // Preserve the existing pointing gesture requirement for dwell-to-click.
