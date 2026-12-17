@@ -1,6 +1,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, Info } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { BrowserStatus } from './BrowserStatus';
 import {
   GestureShortcutsPanel,
@@ -17,14 +17,12 @@ import {
 
 import {
   clickWebpageElement,
-  closeFloatingWindow,
   executeBrowserCommand,
   getActiveTab,
   getClickableElements,
   getExtensionControlState,
   getFloatingWindowStatus,
   isExtensionBridgeAvailable,
-  openFloatingWindow,
   requestWebsitePermission,
   scrollWebpage,
   syncExtensionControlState,
@@ -577,37 +575,6 @@ export const WebNavigator: React.FC = () => {
     isPaused ||
     isExecuting;
 
-  const handleToggleFloatingWindow = async () => {
-    try {
-      if (isFloatingWindowOpen) {
-        await closeFloatingWindow();
-        setIsFloatingWindowOpen(false);
-        setStatusMessage('Floating Control Window closed — tracking resumed in dashboard.');
-      } else {
-        gestureControllerRef.current.reset();
-        setIsFloatingWindowOpen(true);
-        // Release the dashboard camera/tracker before the floating window mounts its owner.
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-        try {
-          await openFloatingWindow();
-        } catch (error) {
-          setIsFloatingWindowOpen(false);
-          throw error;
-        }
-        setStatusMessage(
-          'Floating Control Window launched — switch to any webpage tab and control freely.'
-        );
-      }
-    } catch (error) {
-      const msg =
-        error instanceof Error
-          ? error.message
-          : 'Unable to toggle Floating Control Window.';
-      setStatusMessage(msg);
-      setInteractionFeedback({ type: 'error', text: msg });
-    }
-  };
-
   const handleRequestWebsitePermission = async () => {
     try {
       await requestWebsitePermission();
@@ -743,34 +710,6 @@ export const WebNavigator: React.FC = () => {
         </div>
 
         <div className="flex flex-col gap-5 xl:col-span-5">
-          <div className="flex items-center justify-between gap-3 rounded-[22px] border border-white/85 bg-card/95 px-4 py-3.5 shadow-soft">
-            <div className="min-w-0">
-              <p className="font-serif text-[17px] font-semibold text-ink">
-                Persistent Floating Control
-              </p>
-              <p className="mt-0.5 text-[12.5px] text-muted">
-                {isFloatingWindowOpen
-                  ? 'Active in floating window across all tabs.'
-                  : 'Pop out camera tracking to browse any tab full-screen.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={!extensionInstalled}
-              onClick={() => void handleToggleFloatingWindow()}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-medium text-white shadow-tile transition ${
-                !extensionInstalled
-                  ? 'cursor-not-allowed bg-[#C6BAC3]'
-                  : isFloatingWindowOpen
-                    ? 'bg-rose hover:bg-burgundy'
-                    : 'bg-burgundy hover:bg-rose'
-              }`}
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>{isFloatingWindowOpen ? 'Dock Back' : 'Pop Out'}</span>
-            </button>
-          </div>
-
           {!isFloatingWindowOpen && <CameraPreview tracking={tracking} />}
 
           <GestureShortcutsPanel

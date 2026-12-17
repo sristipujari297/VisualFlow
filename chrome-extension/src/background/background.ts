@@ -18,6 +18,13 @@ const FLOATING_WINDOW_STORAGE_KEY = 'visualflow_floating_tab_id';
 const FLOATING_ORIGIN_STORAGE_KEY = 'visualflow_floating_origin';
 const FLOATING_CONTROLLER_ENABLED_KEY = 'visualflow_floating_controller_enabled';
 let controlStateWriteQueue: Promise<void> = Promise.resolve();
+let floatingPanelQueue: Promise<unknown> = Promise.resolve();
+
+function serializeFloatingPanelOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const queued = floatingPanelQueue.then(operation, operation);
+  floatingPanelQueue = queued.then(() => undefined, () => undefined);
+  return queued;
+}
 
 const VISUALFLOW_TAB_PATTERNS = [
   'http://localhost:5173/*',
@@ -456,7 +463,16 @@ async function broadcastFloatingWindowStatus(
   );
 }
 
-async function openFloatingControlWindow(
+function openFloatingControlWindow(
+  dashboardOrigin?: string,
+  requestedTabId?: number
+): Promise<FloatingWindowStatusResult> {
+  return serializeFloatingPanelOperation(() =>
+    openFloatingControlWindowNow(dashboardOrigin, requestedTabId)
+  );
+}
+
+async function openFloatingControlWindowNow(
   dashboardOrigin?: string,
   requestedTabId?: number
 ): Promise<FloatingWindowStatusResult> {
@@ -553,6 +569,10 @@ chrome.action.onClicked.addListener((tab) => {
 });
 
 async function closeFloatingControlWindow(): Promise<FloatingWindowStatusResult> {
+  return serializeFloatingPanelOperation(closeFloatingControlWindowNow);
+}
+
+async function closeFloatingControlWindowNow(): Promise<FloatingWindowStatusResult> {
   const existing = await getFloatingWindowStatus();
   await chrome.storage.local.set({ [FLOATING_CONTROLLER_ENABLED_KEY]: false });
   await chrome.storage.local.remove(FLOATING_WINDOW_STORAGE_KEY);
@@ -599,23 +619,48 @@ chrome.tabs.onRemoved.addListener((closedTabId) => {
 // Detect when the user switches browser tabs.
 chrome.tabs.onActivated.addListener(({ tabId }) => {
   void broadcastActiveTabInfo();
-  void (async () => {
+  void reconcileFloatingController(tabId);
+});
+
+function reconcileFloatingController(tabId: number): Promise<void> {
+  return serializeFloatingPanelOperation(async () => {
     const stored = await chrome.storage.local.get([
       FLOATING_CONTROLLER_ENABLED_KEY,
+      FLOATING_WINDOW_STORAGE_KEY,
       FLOATING_ORIGIN_STORAGE_KEY,
     ]);
     if (stored[FLOATING_CONTROLLER_ENABLED_KEY] !== true) return;
+
     const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-    // Restricted URLs cannot host extension content. Keep the persistent intent
-    // and current owner so the controller resumes when a supported page returns.
-    if (!tab || !isControllableWebUrl(tab.url) || isVisualFlowDashboardUrl(tab.url)) return;
+    if (!tab) return;
+    const ownerId = stored[FLOATING_WINDOW_STORAGE_KEY];
+    if (typeof ownerId === 'number' && ownerId !== tabId) {
+      await hideFloatingPanelInTab(ownerId);
+      await chrome.storage.local.remove(FLOATING_WINDOW_STORAGE_KEY);
+    }
+
+    if (!isControllableWebUrl(tab.url) || isVisualFlowDashboardUrl(tab.url)) {
+      if (ownerId === tabId) {
+        await hideFloatingPanelInTab(tabId);
+        await chrome.storage.local.remove(FLOATING_WINDOW_STORAGE_KEY);
+      }
+      await broadcastFloatingWindowStatus({ success: true, open: false });
+      return;
+    }
+
     const origin = (stored[FLOATING_ORIGIN_STORAGE_KEY] as string | undefined) ?? 'http://localhost:5173';
-    await openFloatingControlWindow(origin, tabId);
-  })();
-});
+    await openFloatingControlWindowNow(origin, tabId);
+  });
+}
 
 // Detect navigation and URL changes, and verify content script on newly loaded HTTP/HTTPS pages.
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (
+    tab.active && changeInfo.url &&
+    (!isControllableWebUrl(changeInfo.url) || isVisualFlowDashboardUrl(changeInfo.url))
+  ) {
+    void reconcileFloatingController(tabId);
+  }
   if (changeInfo.status === 'complete' && isControllableWebUrl(tab.url) && !isVisualFlowDashboardUrl(tab.url)) {
     void (async () => {
       const granted = await chrome.permissions.contains({
@@ -633,13 +678,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
           .catch(() => {});
       }
       await syncTabState(tabId);
-      const owner = await chrome.storage.local.get([
-        FLOATING_CONTROLLER_ENABLED_KEY,
-        FLOATING_ORIGIN_STORAGE_KEY,
-      ]);
+      const owner = await chrome.storage.local.get(FLOATING_CONTROLLER_ENABLED_KEY);
       if (owner[FLOATING_CONTROLLER_ENABLED_KEY] === true && tab.active) {
-        const origin = (owner[FLOATING_ORIGIN_STORAGE_KEY] as string | undefined) ?? 'http://localhost:5173';
-        await openFloatingControlWindow(origin, tabId);
+        await reconcileFloatingController(tabId);
       }
     })();
   }
@@ -653,6 +694,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 chrome.windows.onFocusChanged.addListener((windowId) => {
   if (windowId !== chrome.windows.WINDOW_ID_NONE) {
     void broadcastActiveTabInfo();
+    void chrome.tabs.query({ active: true, windowId }).then((tabs) => {
+      if (typeof tabs[0]?.id === 'number') void reconcileFloatingController(tabs[0].id);
+    });
   }
 });
 
