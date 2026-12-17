@@ -1,6 +1,7 @@
 
 import {
   ActiveTabInfo,
+  DEFAULT_CONTROL_STATE,
   ExtensionRuntimeMessage,
   PageScrollResult,
 } from '../communication/messageTypes';
@@ -18,6 +19,30 @@ const RESTRICTED_WEB_HOSTS = [
   'chromewebstore.google.com',
   'chrome.google.com',
 ];
+const CONTROL_STATE_STORAGE_KEY = 'visualflow_extension_state';
+
+async function isCurrentActionState(message: ExtensionRuntimeMessage): Promise<boolean> {
+  const stored = await chrome.storage.local.get(CONTROL_STATE_STORAGE_KEY);
+  const state = {
+    ...DEFAULT_CONTROL_STATE,
+    ...(stored[CONTROL_STATE_STORAGE_KEY] as Partial<typeof DEFAULT_CONTROL_STATE> | undefined),
+  };
+  const actionTypes = [
+    'VF_BROWSER_COMMAND',
+    'VF_PAGE_SCROLL',
+    'VF_CLICK_ELEMENT',
+    'VF_CURSOR_MOVE',
+    'VF_CLICK_AT_POINT',
+  ];
+  if (!actionTypes.includes(message.type)) return true;
+  const pauseEpoch = 'pauseEpoch' in message ? message.pauseEpoch : undefined;
+  return (
+    state.controlsEnabled &&
+    !state.isPaused &&
+    typeof pauseEpoch === 'number' &&
+    pauseEpoch === state.pauseEpoch
+  );
+}
 
 const cursorLogTimes: Record<string, number> = {};
 function shouldLogActionStage(type: string, stage: string): boolean {
@@ -255,6 +280,14 @@ export async function handleRuntimeMessage(
         success: false,
         error: 'Unauthorized message sender.',
       };
+    }
+
+    if (!(await isCurrentActionState(message))) {
+      if (message.type === 'VF_CURSOR_MOVE' && message.visible === false) {
+        // Hide notifications are safe to pass even if a pause update overtook them.
+      } else {
+        return { success: false, error: 'VisualFlow is paused or this action is stale.' };
+      }
     }
 
     // The compact controller runs in a same-page iframe, so its host tab is the action target.

@@ -22,6 +22,7 @@ import {
   getExtensionControlState,
   isExtensionBridgeAvailable,
   requestWebsitePermission,
+  setExtensionPauseState,
   syncExtensionControlState,
 } from '../../services/extensionBridge';
 
@@ -40,6 +41,26 @@ export const FloatingControlPanel: React.FC = () => {
   const [overlayMinimized, setOverlayMinimized] = useState(false);
 
   const isPaused = manualPaused || gesturePaused;
+  const pauseStateRef = useRef({ controlsEnabled: liveControlEnabled, isPaused, pauseEpoch: 0 });
+
+  const updateSharedControlState = useCallback((patch: {
+    controlsEnabled?: boolean;
+    isPaused?: boolean;
+  }) => {
+    const previous = pauseStateRef.current;
+    const next = {
+      controlsEnabled: patch.controlsEnabled ?? previous.controlsEnabled,
+      isPaused: patch.isPaused ?? previous.isPaused,
+      pauseEpoch: previous.pauseEpoch + 1,
+    };
+    if (
+      next.controlsEnabled === previous.controlsEnabled &&
+      next.isPaused === previous.isPaused
+    ) return;
+    pauseStateRef.current = next;
+    setExtensionPauseState(next);
+    void syncExtensionControlState(next).catch(() => {});
+  }, []);
 
   const gestureControllerRef = useRef<WebBrowserGestureController>(
     new WebBrowserGestureController()
@@ -52,7 +73,7 @@ export const FloatingControlPanel: React.FC = () => {
   });
   cursorContextRef.current = {
     liveControlEnabled,
-    isPaused: manualPaused,
+    isPaused: pauseStateRef.current.isPaused,
     isConnected,
     targetTab: activeTabInfo,
   };
@@ -118,6 +139,10 @@ export const FloatingControlPanel: React.FC = () => {
         .then((extState) => {
           setLiveControlEnabled(extState.controlsEnabled);
           setManualPaused(extState.isPaused);
+          if (extState.pauseEpoch >= pauseStateRef.current.pauseEpoch) {
+            pauseStateRef.current = extState;
+            setExtensionPauseState(extState);
+          }
         })
         .catch(() => {});
     }
@@ -150,12 +175,25 @@ export const FloatingControlPanel: React.FC = () => {
       const customEvent = event as CustomEvent<{
         controlsEnabled: boolean;
         isPaused: boolean;
+        pauseEpoch: number;
       }>;
       if (customEvent.detail) {
         setLiveControlEnabled(customEvent.detail.controlsEnabled);
-        setManualPaused(customEvent.detail.isPaused);
-        if (!customEvent.detail.isPaused) {
-          setGesturePaused(false);
+        const previousPauseState = pauseStateRef.current;
+        const epochAdvanced = customEvent.detail.pauseEpoch > previousPauseState.pauseEpoch;
+        const pauseChanged = customEvent.detail.isPaused !== previousPauseState.isPaused;
+        const stateChanged = pauseChanged ||
+          customEvent.detail.controlsEnabled !== previousPauseState.controlsEnabled;
+        if (
+          customEvent.detail.pauseEpoch >= previousPauseState.pauseEpoch &&
+          (epochAdvanced || stateChanged)
+        ) {
+          pauseStateRef.current = customEvent.detail;
+          setExtensionPauseState(customEvent.detail);
+          if (pauseChanged || epochAdvanced) {
+            setManualPaused(customEvent.detail.isPaused);
+          }
+          if (!customEvent.detail.isPaused) setGesturePaused(false);
         }
       }
     };
@@ -274,12 +312,13 @@ export const FloatingControlPanel: React.FC = () => {
       leftHand: tracking.leftHand,
       rightHand: tracking.rightHand,
       liveControlEnabled,
-      isPaused: manualPaused,
+      isPaused,
       isConnected,
       targetTab: activeTabInfo,
       callbacks: {
         onOpenPalmPauseChange: (holdingPalm) => {
           setGesturePaused(holdingPalm);
+          updateSharedControlState({ isPaused: manualPaused || holdingPalm });
           if (holdingPalm && liveControlEnabled) {
             setLastAction('Paused (Open Palm)');
           } else if (!holdingPalm && liveControlEnabled && !manualPaused) {
@@ -316,10 +355,12 @@ export const FloatingControlPanel: React.FC = () => {
     tracking.rightHand,
     tracking.handDetected,
     liveControlEnabled,
+    isPaused,
     manualPaused,
     isConnected,
     activeTabInfo,
     pointingProgress,
+    updateSharedControlState,
   ]);
 
   const handleToggleLiveControl = () => {
@@ -327,19 +368,16 @@ export const FloatingControlPanel: React.FC = () => {
     const next = !currentlyActive;
 
     setLiveControlEnabled(next);
+    updateSharedControlState({
+      controlsEnabled: next,
+      ...(next ? { isPaused: false } : {}),
+    });
     if (next) {
       setManualPaused(false);
       setGesturePaused(false);
       void refreshActiveTab();
     } else {
       gestureControllerRef.current.reset();
-    }
-
-    if (isExtensionBridgeAvailable()) {
-      void syncExtensionControlState({
-        controlsEnabled: next,
-        ...(next ? { isPaused: false } : {}),
-      }).catch(() => {});
     }
 
     setLastAction(next ? 'Live Control On' : 'Live Control Off');
@@ -353,16 +391,21 @@ export const FloatingControlPanel: React.FC = () => {
     } else {
       gestureControllerRef.current.reset();
     }
-
-    if (isExtensionBridgeAvailable()) {
-      void syncExtensionControlState({ isPaused: nextPaused }).catch(() => {});
-    }
+    updateSharedControlState({ isPaused: nextPaused });
 
     setLastAction(nextPaused ? 'Control Paused' : 'Control Resumed');
   };
 
   const handleCloseWindow = () => {
     gestureControllerRef.current.reset();
+    if (overlayMode) {
+      window.parent.postMessage({
+        source: 'VISUALFLOW_FLOATING_PANEL',
+        type: 'CLOSE',
+      }, '*');
+      return;
+    }
+
     if (isExtensionBridgeAvailable()) {
       void closeFloatingWindow().finally(() => {
         window.close();

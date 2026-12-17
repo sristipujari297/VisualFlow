@@ -32,6 +32,35 @@ let cursorElement: HTMLDivElement | null = null;
 let fullscreenListenerInstalled = false;
 let cursorCreationCount = 0;
 let lastRenderDiagnosticAt = 0;
+let remoteCursorControlsEnabled = true;
+let remoteCursorPaused = false;
+let remoteCursorPauseEpoch = 0;
+
+export function setRemoteCursorControllerState(
+  controlsEnabled: boolean,
+  isPaused: boolean,
+  pauseEpoch: number
+): void {
+  if (pauseEpoch < remoteCursorPauseEpoch) return;
+  remoteCursorControlsEnabled = controlsEnabled;
+  remoteCursorPaused = isPaused;
+  remoteCursorPauseEpoch = pauseEpoch;
+  if (!controlsEnabled || isPaused) {
+    latestCursorUpdate = null;
+    if (cursorFrame !== null) {
+      window.cancelAnimationFrame(cursorFrame);
+      cursorFrame = null;
+    }
+    if (hideTimer !== null) {
+      window.clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+    if (cursorElement?.isConnected) {
+      cursorElement.style.setProperty('opacity', '0', 'important');
+      logCursorRender(cursorElement, 'controller paused');
+    }
+  }
+}
 
 function applyCursorBaseStyles(cursor: HTMLDivElement): void {
   const style = cursor.style;
@@ -162,8 +191,33 @@ export function updateRemoteCursor(
   normX: number,
   normY: number,
   visible: boolean,
-  sequence?: number
+  sequence?: number,
+  pauseEpoch?: number
 ): { success: boolean; x: number; y: number; target?: ClickableElementInfo } {
+  // Hide messages are always safe; stale or reordered movement messages are not.
+  if (!visible) {
+    latestCursorUpdate = null;
+    if (cursorFrame !== null) {
+      window.cancelAnimationFrame(cursorFrame);
+      cursorFrame = null;
+    }
+    if (hideTimer !== null) {
+      window.clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+    if (cursorElement?.isConnected) {
+      cursorElement.style.setProperty('opacity', '0', 'important');
+    }
+    return { success: true, x: 0, y: 0 };
+  }
+  if (
+    (typeof pauseEpoch === 'number' && pauseEpoch < remoteCursorPauseEpoch) ||
+    (pauseEpoch !== undefined && pauseEpoch > remoteCursorPauseEpoch) ||
+    !remoteCursorControlsEnabled ||
+    remoteCursorPaused
+  ) {
+    return { success: false, x: 0, y: 0 };
+  }
   if (typeof sequence === 'number') {
     if (sequence <= lastCursorSequence) {
       return { success: true, x: 0, y: 0 };
@@ -239,6 +293,9 @@ export function clickAtRemotePoint(
   normX: number,
   normY: number
 ): { success: boolean; message: string; element?: ClickableElementInfo } {
+  if (!remoteCursorControlsEnabled || remoteCursorPaused) {
+    return { success: false, message: 'VisualFlow is paused.' };
+  }
   const clampedX = Math.min(Math.max(normX, 0), 1);
   const clampedY = Math.min(Math.max(normY, 0), 1);
   const x = Math.round(clampedX * window.innerWidth);

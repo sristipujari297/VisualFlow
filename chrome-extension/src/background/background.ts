@@ -129,8 +129,10 @@ async function verifyWebsiteConnection(): Promise<ConnectionCheckResult> {
 async function broadcastStateToWebsiteTabs(state: ExtensionControlState): Promise<void> {
   try {
     const tabs = await chrome.tabs.query({ url: VISUALFLOW_TAB_PATTERNS });
+    const targets = new Set<number>();
     for (const tab of tabs) {
       if (typeof tab.id === 'number') {
+        targets.add(tab.id);
         chrome.tabs.sendMessage(
           tab.id,
           { type: 'VF_STATE_SYNC', payload: state } satisfies ExtensionRuntimeMessage,
@@ -140,6 +142,22 @@ async function broadcastStateToWebsiteTabs(state: ExtensionControlState): Promis
           }
         );
       }
+    }
+    const stored = await chrome.storage.local.get(FLOATING_WINDOW_STORAGE_KEY);
+    const floatingTabId = stored[FLOATING_WINDOW_STORAGE_KEY];
+    if (typeof floatingTabId === 'number') targets.add(floatingTabId);
+    const activeTabs = await chrome.tabs.query({
+      active: true,
+      windowType: 'normal',
+      lastFocusedWindow: true,
+    });
+    if (typeof activeTabs[0]?.id === 'number') targets.add(activeTabs[0].id);
+    for (const tabId of targets) {
+      chrome.tabs.sendMessage(
+        tabId,
+        { type: 'VF_STATE_SYNC', payload: state } satisfies ExtensionRuntimeMessage,
+        () => { void chrome.runtime.lastError; }
+      );
     }
   } catch {
     // Ignore tab query failures
@@ -450,6 +468,12 @@ async function showFloatingPanelInTab(tabId: number, dashboardOrigin: string): P
     await chrome.scripting.executeScript({ target: { tabId }, files: ['content/content.js'] });
     await chrome.tabs.sendMessage(tabId, { type: 'VF_FLOATING_PANEL_SHOW', dashboardOrigin });
   }
+  const state = await readStoredState();
+  chrome.tabs.sendMessage(
+    tabId,
+    { type: 'VF_STATE_SYNC', payload: state } satisfies ExtensionRuntimeMessage,
+    () => { void chrome.runtime.lastError; }
+  );
 }
 
 function hideFloatingPanelInTab(tabId: number): Promise<void> {
@@ -651,9 +675,17 @@ chrome.runtime.onMessage.addListener(
     if (message?.type === 'VF_UPDATE_STATE') {
       void (async () => {
         const current = await readStoredState();
+        if (
+          typeof message.payload.pauseEpoch === 'number' &&
+          message.payload.pauseEpoch < current.pauseEpoch
+        ) {
+          sendResponse(current);
+          return;
+        }
         const updated: ExtensionControlState = {
           ...current,
           ...message.payload,
+          pauseEpoch: message.payload.pauseEpoch ?? current.pauseEpoch,
           inputs: {
             ...current.inputs,
             ...(message.payload.inputs ?? {}),

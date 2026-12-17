@@ -86,6 +86,7 @@ export interface RemoteCursorResult {
 export interface ExtensionControlStateSnapshot {
   controlsEnabled: boolean;
   isPaused: boolean;
+  pauseEpoch: number;
 }
 
 export interface FloatingWindowStatus {
@@ -134,6 +135,28 @@ interface BridgeResponse {
 
 const RESPONSE_TIMEOUT = 5000;
 let cursorSequence = Date.now();
+let sharedPauseState: ExtensionControlStateSnapshot = {
+  controlsEnabled: true,
+  isPaused: false,
+  pauseEpoch: 0,
+};
+
+export function setExtensionPauseState(
+  state: Partial<ExtensionControlStateSnapshot>
+): void {
+  if (
+    typeof state.pauseEpoch === 'number' &&
+    state.pauseEpoch < sharedPauseState.pauseEpoch
+  ) return;
+  sharedPauseState = { ...sharedPauseState, ...state };
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('visualflow:extension-state', (event) => {
+    const state = (event as CustomEvent<Partial<ExtensionControlStateSnapshot>>).detail;
+    if (state) setExtensionPauseState(state);
+  });
+}
 
 let invalidatedRuntimeId: string | null = null;
 
@@ -245,11 +268,22 @@ function sendBridgeRequest(
         source: 'VISUALFLOW_WEB',
         type,
         requestId,
+        ...(isActionRequestType(type) ? { pauseEpoch: sharedPauseState.pauseEpoch } : {}),
         ...(extraFields ?? {}),
       },
       window.location.origin
     );
   });
+}
+
+function isActionRequestType(type: BridgeRequestType): boolean {
+  return (
+    type === 'VF_BROWSER_COMMAND' ||
+    type === 'VF_PAGE_SCROLL' ||
+    type === 'VF_CLICK_ELEMENT' ||
+    type === 'VF_CURSOR_MOVE' ||
+    type === 'VF_CLICK_AT_POINT'
+  );
 }
 
 /**
@@ -383,6 +417,10 @@ export async function moveWebpageCursor(
   normY: number,
   visible: boolean
 ): Promise<RemoteCursorResult> {
+  // A hide is a safety signal and must still reach the page after pause state flips.
+  if (visible && (!sharedPauseState.controlsEnabled || sharedPauseState.isPaused)) {
+    return { success: false, error: 'VisualFlow controls are paused.' };
+  }
   const extensionAttr = document.documentElement.getAttribute(
     'data-visualflow-extension'
   );
@@ -403,6 +441,7 @@ export async function moveWebpageCursor(
       normY,
       visible,
       sequence: ++cursorSequence,
+      pauseEpoch: sharedPauseState.pauseEpoch,
     },
     window.location.origin
   );
@@ -445,7 +484,9 @@ export async function getExtensionControlState(): Promise<ExtensionControlStateS
   if (!response.success || !response.result || !('controlsEnabled' in response.result)) {
     throw new Error(response.error || 'Unable to read extension control state.');
   }
-  return response.result as ExtensionControlStateSnapshot;
+  const state = response.result as ExtensionControlStateSnapshot;
+  setExtensionPauseState(state);
+  return state;
 }
 
 /**
@@ -454,13 +495,26 @@ export async function getExtensionControlState(): Promise<ExtensionControlStateS
 export async function syncExtensionControlState(
   patch: Partial<ExtensionControlStateSnapshot>
 ): Promise<ExtensionControlStateSnapshot> {
+  const effectivePatch = { ...patch };
+  if (
+    effectivePatch.pauseEpoch === undefined &&
+    ((effectivePatch.isPaused !== undefined &&
+      effectivePatch.isPaused !== sharedPauseState.isPaused) ||
+      (effectivePatch.controlsEnabled !== undefined &&
+        effectivePatch.controlsEnabled !== sharedPauseState.controlsEnabled))
+  ) {
+    effectivePatch.pauseEpoch = sharedPauseState.pauseEpoch + 1;
+  }
+  setExtensionPauseState(effectivePatch);
   const response = await sendBridgeRequest('VF_UPDATE_STATE', {
-    payload: patch,
+    payload: effectivePatch,
   });
   if (!response.success || !response.result || !('controlsEnabled' in response.result)) {
     throw new Error(response.error || 'Unable to update extension control state.');
   }
-  return response.result as ExtensionControlStateSnapshot;
+  const state = response.result as ExtensionControlStateSnapshot;
+  setExtensionPauseState(state);
+  return state;
 }
 
 /**

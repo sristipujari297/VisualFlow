@@ -8,6 +8,7 @@ export interface InputMethodsState {
 export interface ExtensionControlState {
   controlsEnabled: boolean;
   isPaused: boolean;
+  pauseEpoch: number;
   inputs: InputMethodsState;
   dashboardUrl: string;
 }
@@ -61,13 +62,13 @@ export type ExtensionRuntimeMessage =
   | { type: 'VF_UPDATE_STATE'; payload: Partial<ExtensionControlState> }
   | { type: 'VF_PING_BRIDGE' }
   | { type: 'VF_STATE_SYNC'; payload: ExtensionControlState }
-  | { type: 'VF_BROWSER_COMMAND'; payload: BrowserCommandPayload; panelTargetActiveTab?: boolean }
+  | { type: 'VF_BROWSER_COMMAND'; payload: BrowserCommandPayload; panelTargetActiveTab?: boolean; pauseEpoch?: number }
   | { type: 'VF_GET_ACTIVE_TAB'; panelTargetActiveTab?: boolean }
-  | ({ type: 'VF_PAGE_SCROLL'; payload?: PageScrollPayload; panelTargetActiveTab?: boolean } & Partial<PageScrollPayload>)
+  | ({ type: 'VF_PAGE_SCROLL'; payload?: PageScrollPayload; panelTargetActiveTab?: boolean; pauseEpoch?: number } & Partial<PageScrollPayload>)
   | { type: 'VF_GET_CLICKABLE_ELEMENTS'; panelTargetActiveTab?: boolean }
-  | { type: 'VF_CLICK_ELEMENT'; index: number; panelTargetActiveTab?: boolean }
-  | { type: 'VF_CURSOR_MOVE'; normX: number; normY: number; visible: boolean; sequence?: number; panelTargetActiveTab?: boolean }
-  | { type: 'VF_CLICK_AT_POINT'; normX: number; normY: number; panelTargetActiveTab?: boolean }
+  | { type: 'VF_CLICK_ELEMENT'; index: number; panelTargetActiveTab?: boolean; pauseEpoch?: number }
+  | { type: 'VF_CURSOR_MOVE'; normX: number; normY: number; visible: boolean; sequence?: number; panelTargetActiveTab?: boolean; pauseEpoch?: number }
+  | { type: 'VF_CLICK_AT_POINT'; normX: number; normY: number; panelTargetActiveTab?: boolean; pauseEpoch?: number }
   | { type: 'VF_REQUEST_WEBSITE_PERMISSION' }
   | { type: 'VF_OPEN_FLOATING_WINDOW'; dashboardOrigin?: string }
   | { type: 'VF_CLOSE_FLOATING_WINDOW' }
@@ -119,6 +120,7 @@ export type WebsiteBridgeRequest =
       type: 'VF_BROWSER_COMMAND';
       requestId: string;
       payload: BrowserCommandPayload;
+      pauseEpoch?: number;
     }
   | {
       source: 'VISUALFLOW_WEB';
@@ -138,6 +140,7 @@ export type WebsiteBridgeRequest =
       command?: PageScrollCommand;
       amount?: number;
       smooth?: boolean;
+      pauseEpoch?: number;
     }
   | {
       source: 'VISUALFLOW_WEB';
@@ -183,6 +186,7 @@ export type WebsiteBridgeRequest =
       type: 'VF_CLICK_ELEMENT';
       requestId: string;
       index: number;
+      pauseEpoch?: number;
     }
   | {
       source: 'VISUALFLOW_WEB';
@@ -192,6 +196,7 @@ export type WebsiteBridgeRequest =
       normY: number;
       visible: boolean;
       sequence?: number;
+      pauseEpoch?: number;
     }
   | {
       source: 'VISUALFLOW_WEB';
@@ -199,6 +204,7 @@ export type WebsiteBridgeRequest =
       requestId: string;
       normX: number;
       normY: number;
+      pauseEpoch?: number;
     };
 
 export interface CursorMoveResult {
@@ -264,6 +270,7 @@ export const DEFAULT_SETTINGS_URL = 'http://localhost:5173/settings';
 export const DEFAULT_CONTROL_STATE: ExtensionControlState = {
   controlsEnabled: true,
   isPaused: false,
+  pauseEpoch: 0,
   inputs: {
     handTracking: true,
     headTracking: true,

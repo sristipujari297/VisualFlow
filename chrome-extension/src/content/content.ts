@@ -7,6 +7,7 @@ import { hideFloatingPanel, showFloatingPanel } from './floatingPanel';
 
 import {
   clickAtRemotePoint,
+  setRemoteCursorControllerState,
   updateRemoteCursor,
 } from './cursorController';
 
@@ -51,6 +52,9 @@ import type {
 
   visualFlowWindow.__visualFlowContentScriptLoaded = true;
   visualFlowWindow.__visualFlowContentScriptRuntimeId = runtimeId;
+  let controllerControlsEnabled = true;
+  let controllerPaused = false;
+  let controllerPauseEpoch = 0;
   const actionLogAt: Record<string, number> = {};
   function logAction(type: string, result: unknown): void {
     const now = Date.now();
@@ -129,6 +133,28 @@ import type {
         return false;
       }
 
+      if (message?.type === 'VF_STATE_SYNC') {
+        const state = message.payload;
+        if (
+          state &&
+          typeof state.controlsEnabled === 'boolean' &&
+          typeof state.isPaused === 'boolean' &&
+          typeof state.pauseEpoch === 'number' &&
+          state.pauseEpoch >= controllerPauseEpoch
+        ) {
+          controllerControlsEnabled = state.controlsEnabled;
+          controllerPaused = state.isPaused;
+          controllerPauseEpoch = state.pauseEpoch;
+          setRemoteCursorControllerState(
+            controllerControlsEnabled,
+            controllerPaused,
+            controllerPauseEpoch
+          );
+        }
+        sendResponse({ received: true });
+        return false;
+      }
+
       // Return clickable elements when requested.
       if (message?.type === 'VF_GET_CLICKABLE_ELEMENTS') {
         sendResponse({
@@ -177,7 +203,13 @@ import type {
           sendResponse({ success: false, error: 'Invalid cursor coordinates.' });
           return false;
         }
-        const result = updateRemoteCursor(normX, normY, visible, message.sequence);
+        const result = updateRemoteCursor(
+          normX,
+          normY,
+          visible,
+          message.sequence,
+          message.pauseEpoch
+        );
         logAction(message.type, result);
         sendResponse(result);
         return false;

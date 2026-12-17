@@ -49,5 +49,11 @@ function handlePanelMessage(event: MessageEvent): void {
       host.style.height = minimized ? '42px' : '260px';
       frame.contentWindow?.postMessage({ source: 'VISUALFLOW_HOST', type: 'MINIMIZED', minimized }, panelOrigin);
     }
+  } else if (data.type === 'CLOSE') {
+    // Remove the iframe immediately; unmounting it stops the camera and tracker.
+    hideFloatingPanel();
+    chrome.runtime.sendMessage({ type: 'VF_CLOSE_FLOATING_WINDOW' }, () => {
+      void chrome.runtime.lastError;
+    });
   }
 }

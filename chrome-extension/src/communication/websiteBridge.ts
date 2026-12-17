@@ -63,6 +63,7 @@ import {
     }
 
     const request = event.data as WebsiteBridgeRequest;
+    const actionPauseEpoch = 'pauseEpoch' in request ? request.pauseEpoch : undefined;
 
     // Validate the incoming request.
     if (
@@ -269,6 +270,7 @@ import {
             normY: request.normY,
             visible: request.visible,
             sequence: request.sequence,
+            pauseEpoch: actionPauseEpoch,
           };
           break;
         case 'VF_CLICK_AT_POINT':
@@ -309,6 +311,21 @@ import {
             top: request.top,
           };
           break;
+      }
+
+      if (
+        actionPauseEpoch !== undefined &&
+        request.type !== 'VF_GET_ACTIVE_TAB' &&
+        request.type !== 'VF_GET_CLICKABLE_ELEMENTS' &&
+        request.type !== 'VF_GET_STATE' &&
+        request.type !== 'VF_UPDATE_STATE' &&
+        request.type !== 'VF_REQUEST_WEBSITE_PERMISSION' &&
+        request.type !== 'VF_OPEN_FLOATING_WINDOW' &&
+        request.type !== 'VF_CLOSE_FLOATING_WINDOW' &&
+        request.type !== 'VF_GET_FLOATING_WINDOW_STATUS' &&
+        request.type !== 'VF_MOVE_FLOATING_WINDOW'
+      ) {
+        runtimeMessage = { ...runtimeMessage, pauseEpoch: actionPauseEpoch } as ExtensionRuntimeMessage;
       }
 
       if (
