@@ -21,7 +21,10 @@ const RESTRICTED_WEB_HOSTS = [
 ];
 const CONTROL_STATE_STORAGE_KEY = 'visualflow_extension_state';
 
-async function isCurrentActionState(message: ExtensionRuntimeMessage): Promise<boolean> {
+async function getActionStateCheck(message: ExtensionRuntimeMessage): Promise<{
+  allowed: boolean;
+  state: typeof DEFAULT_CONTROL_STATE;
+}> {
   const stored = await chrome.storage.local.get(CONTROL_STATE_STORAGE_KEY);
   const state = {
     ...DEFAULT_CONTROL_STATE,
@@ -34,14 +37,13 @@ async function isCurrentActionState(message: ExtensionRuntimeMessage): Promise<b
     'VF_CURSOR_MOVE',
     'VF_CLICK_AT_POINT',
   ];
-  if (!actionTypes.includes(message.type)) return true;
+  if (!actionTypes.includes(message.type)) return { allowed: true, state };
   const pauseEpoch = 'pauseEpoch' in message ? message.pauseEpoch : undefined;
-  return (
-    state.controlsEnabled &&
-    !state.isPaused &&
-    typeof pauseEpoch === 'number' &&
-    pauseEpoch === state.pauseEpoch
-  );
+  return {
+    allowed: state.controlsEnabled && !state.isPaused &&
+      typeof pauseEpoch === 'number' && pauseEpoch === state.pauseEpoch,
+    state,
+  };
 }
 
 const cursorLogTimes: Record<string, number> = {};
@@ -282,10 +284,23 @@ export async function handleRuntimeMessage(
       };
     }
 
-    if (!(await isCurrentActionState(message))) {
+    const actionState = await getActionStateCheck(message);
+    if (!actionState.allowed) {
       if (message.type === 'VF_CURSOR_MOVE' && message.visible === false) {
         // Hide notifications are safe to pass even if a pause update overtook them.
       } else {
+        if (shouldLogActionStage(message.type, 'state-rejected')) {
+          console.warn('[VisualFlow background] cursor/action rejected by pause epoch', {
+            type: message.type,
+            visible: message.type === 'VF_CURSOR_MOVE' ? message.visible : undefined,
+            pauseEpoch: 'pauseEpoch' in message ? message.pauseEpoch : undefined,
+            storedPauseEpoch: actionState.state.pauseEpoch,
+            storedPaused: actionState.state.isPaused,
+            storedControlsEnabled: actionState.state.controlsEnabled,
+            senderUrl: sender.url,
+            senderTabId: sender.tab?.id,
+          });
+        }
         return { success: false, error: 'VisualFlow is paused or this action is stale.' };
       }
     }
@@ -294,6 +309,15 @@ export async function handleRuntimeMessage(
     const senderTabId = (message as { panelTargetActiveTab?: boolean }).panelTargetActiveTab || sender.url?.includes('/floating-control')
       ? undefined
       : sender.tab?.id;
+    if (message.type === 'VF_CURSOR_MOVE' && shouldLogActionStage(message.type, 'sender-routing')) {
+      console.debug('[VisualFlow background] cursor sender routing', {
+        senderUrl: sender.url,
+        senderTabId: sender.tab?.id,
+        resolvedSenderTabId: senderTabId,
+        panelTargetActiveTab: Boolean((message as { panelTargetActiveTab?: boolean }).panelTargetActiveTab),
+        sequence: message.sequence,
+      });
+    }
     if (message.type === 'VF_BROWSER_COMMAND') {
       console.debug('[VisualFlow background] browser command', {
         command: message.payload.type,

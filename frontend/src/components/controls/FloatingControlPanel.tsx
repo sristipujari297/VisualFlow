@@ -42,6 +42,7 @@ export const FloatingControlPanel: React.FC = () => {
 
   const isPaused = manualPaused || gesturePaused;
   const pauseStateRef = useRef({ controlsEnabled: liveControlEnabled, isPaused, pauseEpoch: 0 });
+  const localControlRevisionRef = useRef(0);
 
   const updateSharedControlState = useCallback((patch: {
     controlsEnabled?: boolean;
@@ -51,15 +52,26 @@ export const FloatingControlPanel: React.FC = () => {
     const next = {
       controlsEnabled: patch.controlsEnabled ?? previous.controlsEnabled,
       isPaused: patch.isPaused ?? previous.isPaused,
-      pauseEpoch: previous.pauseEpoch + 1,
+      pauseEpoch: previous.pauseEpoch,
     };
     if (
       next.controlsEnabled === previous.controlsEnabled &&
       next.isPaused === previous.isPaused
     ) return;
+    localControlRevisionRef.current += 1;
     pauseStateRef.current = next;
-    setExtensionPauseState(next);
-    void syncExtensionControlState(next).catch(() => {});
+    setExtensionPauseState({
+      controlsEnabled: next.controlsEnabled,
+      isPaused: next.isPaused,
+    });
+    void syncExtensionControlState(patch).then((authoritative) => {
+      if (authoritative.pauseEpoch < pauseStateRef.current.pauseEpoch) return;
+      pauseStateRef.current = authoritative;
+      setExtensionPauseState(authoritative);
+      setLiveControlEnabled(authoritative.controlsEnabled);
+      setManualPaused(authoritative.isPaused);
+      if (!authoritative.isPaused) setGesturePaused(false);
+    }).catch(() => {});
   }, []);
 
   const gestureControllerRef = useRef<WebBrowserGestureController>(
@@ -135,8 +147,10 @@ export const FloatingControlPanel: React.FC = () => {
     void refreshActiveTab();
 
     if (isExtensionBridgeAvailable()) {
+      const controlRevision = localControlRevisionRef.current;
       void getExtensionControlState()
         .then((extState) => {
+          if (controlRevision !== localControlRevisionRef.current) return;
           setLiveControlEnabled(extState.controlsEnabled);
           setManualPaused(extState.isPaused);
           if (extState.pauseEpoch >= pauseStateRef.current.pauseEpoch) {

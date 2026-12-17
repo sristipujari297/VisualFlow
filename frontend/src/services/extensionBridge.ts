@@ -135,11 +135,13 @@ interface BridgeResponse {
 
 const RESPONSE_TIMEOUT = 5000;
 let cursorSequence = Date.now();
+let lastCursorBridgeDiagnosticAt = 0;
 let sharedPauseState: ExtensionControlStateSnapshot = {
   controlsEnabled: true,
   isPaused: false,
   pauseEpoch: 0,
 };
+let controlStateSyncQueue: Promise<unknown> = Promise.resolve();
 
 export function setExtensionPauseState(
   state: Partial<ExtensionControlStateSnapshot>
@@ -417,14 +419,30 @@ export async function moveWebpageCursor(
   normY: number,
   visible: boolean
 ): Promise<RemoteCursorResult> {
+  const logCursorBridge = (message: string, details: Record<string, unknown>) => {
+    const now = Date.now();
+    if (now - lastCursorBridgeDiagnosticAt < 1000) return;
+    lastCursorBridgeDiagnosticAt = now;
+    console.debug(`[VisualFlow cursor bridge] ${message}`, details);
+  };
   // A hide is a safety signal and must still reach the page after pause state flips.
   if (visible && (!sharedPauseState.controlsEnabled || sharedPauseState.isPaused)) {
+    logCursorBridge('blocked by shared pause state', {
+      controlsEnabled: sharedPauseState.controlsEnabled,
+      isPaused: sharedPauseState.isPaused,
+      pauseEpoch: sharedPauseState.pauseEpoch,
+    });
     return { success: false, error: 'VisualFlow controls are paused.' };
   }
   const extensionAttr = document.documentElement.getAttribute(
     'data-visualflow-extension'
   );
   if (extensionAttr !== 'installed' || isBridgeInvalidated()) {
+    logCursorBridge('blocked because extension bridge is unavailable', {
+      extensionAttr,
+      invalidated: isBridgeInvalidated(),
+      page: window.location.href,
+    });
     throw new Error('VisualFlow Chrome Extension is not connected.');
   }
 
@@ -445,6 +463,15 @@ export async function moveWebpageCursor(
     },
     window.location.origin
   );
+  logCursorBridge('cursor message posted to extension bridge', {
+    normX,
+    normY,
+    visible,
+    sequence: cursorSequence,
+    pauseEpoch: sharedPauseState.pauseEpoch,
+    page: window.location.href,
+    origin: window.location.origin,
+  });
 
   // Cursor motion is latest-frame-wins; it must not wait for a round-trip acknowledgement.
   return { success: true };
@@ -495,26 +522,45 @@ export async function getExtensionControlState(): Promise<ExtensionControlStateS
 export async function syncExtensionControlState(
   patch: Partial<ExtensionControlStateSnapshot>
 ): Promise<ExtensionControlStateSnapshot> {
-  const effectivePatch = { ...patch };
-  if (
-    effectivePatch.pauseEpoch === undefined &&
-    ((effectivePatch.isPaused !== undefined &&
-      effectivePatch.isPaused !== sharedPauseState.isPaused) ||
-      (effectivePatch.controlsEnabled !== undefined &&
-        effectivePatch.controlsEnabled !== sharedPauseState.controlsEnabled))
-  ) {
-    effectivePatch.pauseEpoch = sharedPauseState.pauseEpoch + 1;
-  }
-  setExtensionPauseState(effectivePatch);
-  const response = await sendBridgeRequest('VF_UPDATE_STATE', {
-    payload: effectivePatch,
-  });
-  if (!response.success || !response.result || !('controlsEnabled' in response.result)) {
-    throw new Error(response.error || 'Unable to update extension control state.');
-  }
-  const state = response.result as ExtensionControlStateSnapshot;
-  setExtensionPauseState(state);
-  return state;
+  const operation = async (): Promise<ExtensionControlStateSnapshot> => {
+    const currentResponse = await sendBridgeRequest('VF_GET_STATE');
+    if (!currentResponse.success || !currentResponse.result || !('controlsEnabled' in currentResponse.result)) {
+      throw new Error(currentResponse.error || 'Unable to read extension control state.');
+    }
+
+    let current = currentResponse.result as ExtensionControlStateSnapshot;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const next = {
+        pauseEpoch:
+          current.pauseEpoch +
+          (patch.isPaused !== undefined && patch.isPaused !== current.isPaused ||
+          patch.controlsEnabled !== undefined && patch.controlsEnabled !== current.controlsEnabled
+            ? 1
+            : 0),
+      };
+      const response = await sendBridgeRequest('VF_UPDATE_STATE', {
+        payload: { ...patch, ...next },
+      });
+      if (!response.success || !response.result || !('controlsEnabled' in response.result)) {
+        throw new Error(response.error || 'Unable to update extension control state.');
+      }
+
+      current = response.result as ExtensionControlStateSnapshot;
+      const patchApplied =
+        (patch.controlsEnabled === undefined || current.controlsEnabled === patch.controlsEnabled) &&
+        (patch.isPaused === undefined || current.isPaused === patch.isPaused);
+      if (patchApplied) {
+        setExtensionPauseState(current);
+        return current;
+      }
+    }
+    setExtensionPauseState(current);
+    throw new Error('Extension control state changed while applying the update.');
+  };
+
+  const queued = controlStateSyncQueue.then(operation, operation);
+  controlStateSyncQueue = queued.then(() => undefined, () => undefined);
+  return queued;
 }
 
 /**

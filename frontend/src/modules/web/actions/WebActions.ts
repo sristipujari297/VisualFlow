@@ -111,6 +111,7 @@ export class WebBrowserGestureController {
     }
   ): void {
     const { liveControlEnabled, isPaused, isConnected, targetTab } = context;
+    const hasLandmarks = Boolean(leftHand?.landmarks[8] || rightHand?.landmarks[8]);
     if (
       !liveControlEnabled ||
       isPaused ||
@@ -118,6 +119,18 @@ export class WebBrowserGestureController {
       targetTab?.hasWebsitePermission === false ||
       !isControllableWebpageTab(targetTab)
     ) {
+      if (hasLandmarks && performance.now() - lastCursorBlockLogAt >= 1000) {
+        lastCursorBlockLogAt = performance.now();
+        console.warn('[VisualFlow cursor] blocked before bridge dispatch', {
+          liveControlEnabled,
+          isPaused,
+          isConnected,
+          hasWebsitePermission: targetTab?.hasWebsitePermission,
+          isControllable: isControllableWebpageTab(targetTab),
+          targetTabId: targetTab?.tabId,
+          targetUrl: targetTab?.url,
+        });
+      }
       this.hideCursor();
       return;
     }
@@ -467,7 +480,18 @@ export class WebBrowserGestureController {
   }
 
   private dispatchCursor(x: number, y: number, visible: boolean): void {
-    void moveWebpageCursor(x, y, visible).catch((error: unknown) => {
+    void moveWebpageCursor(x, y, visible).then((result) => {
+      const now = performance.now();
+      if (now - lastCursorDiagnosticAt >= 1000) {
+        lastCursorDiagnosticAt = now;
+        console.debug('[VisualFlow cursor] bridge dispatch requested', {
+          x,
+          y,
+          visible,
+          success: result.success,
+        });
+      }
+    }).catch((error: unknown) => {
       const now = performance.now();
       if (now - lastCursorDiagnosticAt >= 1000) {
         lastCursorDiagnosticAt = now;

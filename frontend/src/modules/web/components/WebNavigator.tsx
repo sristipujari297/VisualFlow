@@ -48,6 +48,8 @@ export const WebNavigator: React.FC = () => {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isExecuting, setIsExecuting] = useState(false);
   const [isFloatingWindowOpen, setIsFloatingWindowOpen] = useState(false);
+  const localControlRevisionRef = useRef(0);
+  const authoritativePauseEpochRef = useRef(0);
 
   const isPaused = manualPaused || gesturePaused;
 
@@ -98,10 +100,16 @@ export const WebNavigator: React.FC = () => {
     void updateActiveTab();
 
     if (isExtensionBridgeAvailable()) {
+      const controlRevision = localControlRevisionRef.current;
       void getExtensionControlState()
         .then((extState) => {
+          if (controlRevision !== localControlRevisionRef.current) return;
           setLiveControlEnabled(extState.controlsEnabled);
           setManualPaused(extState.isPaused);
+          authoritativePauseEpochRef.current = Math.max(
+            authoritativePauseEpochRef.current,
+            extState.pauseEpoch
+          );
         })
         .catch(() => {});
 
@@ -142,9 +150,14 @@ export const WebNavigator: React.FC = () => {
       const customEvent = event as CustomEvent<{
         controlsEnabled: boolean;
         isPaused: boolean;
+        pauseEpoch: number;
       }>;
 
-      if (customEvent.detail) {
+      if (
+        customEvent.detail &&
+        customEvent.detail.pauseEpoch >= authoritativePauseEpochRef.current
+      ) {
+        authoritativePauseEpochRef.current = customEvent.detail.pauseEpoch;
         setLiveControlEnabled(customEvent.detail.controlsEnabled);
         setManualPaused(customEvent.detail.isPaused);
         if (!customEvent.detail.isPaused) {
@@ -292,6 +305,7 @@ export const WebNavigator: React.FC = () => {
   }, [statusMessage]);
 
   const handleToggleLiveControl = () => {
+    localControlRevisionRef.current += 1;
     const currentlyActive = liveControlEnabled && !isPaused;
     const next = !currentlyActive;
 
@@ -309,6 +323,14 @@ export const WebNavigator: React.FC = () => {
       void syncExtensionControlState({
         controlsEnabled: next,
         ...(next ? { isPaused: false } : {}),
+      }).then((state) => {
+        authoritativePauseEpochRef.current = Math.max(
+          authoritativePauseEpochRef.current,
+          state.pauseEpoch
+        );
+        setLiveControlEnabled(state.controlsEnabled);
+        setManualPaused(state.isPaused);
+        if (!state.isPaused) setGesturePaused(false);
       }).catch(() => {});
     }
 
@@ -325,6 +347,7 @@ export const WebNavigator: React.FC = () => {
   };
 
   const handleTogglePause = () => {
+    localControlRevisionRef.current += 1;
     const nextPaused = !isPaused;
 
     setManualPaused(nextPaused);
@@ -335,7 +358,15 @@ export const WebNavigator: React.FC = () => {
     }
 
     if (isExtensionBridgeAvailable()) {
-      void syncExtensionControlState({ isPaused: nextPaused }).catch(() => {});
+      void syncExtensionControlState({ isPaused: nextPaused }).then((state) => {
+        authoritativePauseEpochRef.current = Math.max(
+          authoritativePauseEpochRef.current,
+          state.pauseEpoch
+        );
+        setLiveControlEnabled(state.controlsEnabled);
+        setManualPaused(state.isPaused);
+        if (!state.isPaused) setGesturePaused(false);
+      }).catch(() => {});
     }
 
     setLastAction(nextPaused ? 'Control Paused' : 'Control Resumed');

@@ -16,6 +16,7 @@ import {
 const STORAGE_KEY = 'visualflow_extension_state';
 const FLOATING_WINDOW_STORAGE_KEY = 'visualflow_floating_tab_id';
 const FLOATING_ORIGIN_STORAGE_KEY = 'visualflow_floating_origin';
+let controlStateWriteQueue: Promise<void> = Promise.resolve();
 
 const VISUALFLOW_TAB_PATTERNS = [
   'http://localhost:5173/*',
@@ -673,11 +674,17 @@ chrome.runtime.onMessage.addListener(
     }
 
     if (message?.type === 'VF_UPDATE_STATE') {
-      void (async () => {
+      const updateState = async () => {
         const current = await readStoredState();
+        const changesControlState =
+          (message.payload.controlsEnabled !== undefined &&
+            message.payload.controlsEnabled !== current.controlsEnabled) ||
+          (message.payload.isPaused !== undefined &&
+            message.payload.isPaused !== current.isPaused);
         if (
           typeof message.payload.pauseEpoch === 'number' &&
-          message.payload.pauseEpoch < current.pauseEpoch
+          (message.payload.pauseEpoch < current.pauseEpoch ||
+            (message.payload.pauseEpoch === current.pauseEpoch && changesControlState))
         ) {
           sendResponse(current);
           return;
@@ -695,7 +702,10 @@ chrome.runtime.onMessage.addListener(
         await writeStoredState(updated);
         await broadcastStateToWebsiteTabs(updated);
         sendResponse(updated);
-      })();
+      };
+      const queuedUpdate = controlStateWriteQueue.then(updateState, updateState);
+      controlStateWriteQueue = queuedUpdate.then(() => undefined, () => undefined);
+      void queuedUpdate.catch(() => sendResponse(undefined));
       return true;
     }
 

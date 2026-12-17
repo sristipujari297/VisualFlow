@@ -210,7 +210,14 @@ import type {
           message.sequence,
           message.pauseEpoch
         );
-        logAction(message.type, result);
+        logAction(message.type, {
+          ...result,
+          page: window.location.href,
+          frame: window === window.top ? 'top' : 'child',
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          sequence: message.sequence,
+          pauseEpoch: message.pauseEpoch,
+        });
         sendResponse(result);
         return false;
       }

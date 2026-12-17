@@ -135,6 +135,17 @@ import {
         console.debug('[VisualFlow bridge] request received', {
           type: request.type,
           requestId: request.requestId,
+          ...(request.type === 'VF_CURSOR_MOVE'
+            ? {
+                normX: request.normX,
+                normY: request.normY,
+                visible: request.visible,
+                sequence: request.sequence,
+                pauseEpoch: request.pauseEpoch,
+                page: window.location.href,
+                origin: event.origin,
+              }
+            : {}),
         });
       }
 
