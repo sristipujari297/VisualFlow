@@ -1,3 +1,4 @@
+import { useSettings } from '../../../services/preferences'
 import { useEffect, useReducer } from 'react'
 import type { MediaCommand } from '../../../../../shared/types/command.types'
 import MediaTimeline from './MediaTimeline'
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export default function MediaToolbar({ media, run }: Props) {
+  const { seek } = useSettings()
   const [, refresh] = useReducer(n => n + 1, 0)
   useEffect(() => {
     const events = ['play', 'pause', 'ended', 'volumechange', 'ratechange', 'durationchange']
@@ -34,9 +36,9 @@ export default function MediaToolbar({ media, run }: Props) {
     <div className="media-controls">
       <MediaTimeline media={media} />
       <div className="media-tools">
-        {button('seek_backward', 'Back 5 seconds', 'M12 5L3 12L12 19ZM21 5L12 12L21 19Z', !seekable)}
+        {button('seek_backward', `Back ${seek} seconds`, 'M12 5L3 12L12 19ZM21 5L12 12L21 19Z', !seekable)}
         {media.paused ? button('play', 'Play', 'M6 3L20 12L6 21Z') : button('pause', 'Pause', 'M8 4V20M16 4V20')}
-        {button('seek_forward', 'Forward 5 seconds', 'M3 5L12 12L3 19ZM12 5L21 12L12 19Z', !seekable)}
+        {button('seek_forward', `Forward ${seek} seconds`, 'M3 5L12 12L3 19ZM12 5L21 12L12 19Z', !seekable)}
         {button('stop', 'Stop', 'M5 5H19V19H5Z')}
         {button('restart', 'Restart', 'M3 4V10H9M3 10A9 9 0 1 1 5 18')}
         {media.muted ? button('unmute', 'Unmute', 'M2 9H6L12 4V20L6 15H2ZM16 9L22 15M16 15L22 9')

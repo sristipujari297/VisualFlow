@@ -306,6 +306,7 @@ export default function Dashboard() {
           ))}
         </div>
       </section>
+      <div className="vf-links"><a href="#search">Smart Search ↗</a><a href="#settings">Settings</a></div>
       <CommandPreview />
     </main>
   )

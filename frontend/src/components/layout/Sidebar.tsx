@@ -1,3 +1,4 @@
+import { stopSpeaking } from '../../inputs/voice/TextToSpeech'
 import type { ReactNode } from 'react'
 
 interface NavItem {
@@ -93,12 +94,13 @@ const primaryNavItems: NavItem[] = [
   { id: 'web-navigator', label: 'Web Navigator', icon: <GlobeIcon />, disabled: true },
   { id: 'email', label: 'Email', icon: <MailIcon />, disabled: true },
   { id: 'photos', label: 'Photos', icon: <PhotosIcon />, disabled: true },
+  { id: 'search', label: 'Smart Search', icon: <GlobeIcon /> },
   { id: 'media', label: 'Media', icon: <PlayOutlineIcon /> },
 ]
 
 const utilityNavItems: NavItem[] = [
   { id: 'calibration', label: 'Calibration', icon: <CalibrationIcon />, disabled: true },
-  { id: 'settings', label: 'Settings', icon: <SettingsIcon />, disabled: true },
+  { id: 'settings', label: 'Settings', icon: <SettingsIcon /> },
 ]
 
 function renderNavItem({ id, label, icon, disabled }: NavItem, page: string) {
@@ -147,6 +149,7 @@ export default function Sidebar({ page }: { page: string }) {
           {utilityNavItems.map(item => renderNavItem(item, page))}
         </div>
       </nav>
+      <button type="button" className="nav-item" onClick={stopSpeaking}>Stop speaking</button>
     </aside>
   )
 }

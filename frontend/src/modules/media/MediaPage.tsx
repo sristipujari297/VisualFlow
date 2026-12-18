@@ -1,3 +1,4 @@
+import { useSettings } from '../../services/preferences'
 import MediaToolbar from './components/MediaToolbar'
 import { useVoiceRecognition } from '../../hooks/useVoiceRecognition'
 import { useMediaCommands } from './useMediaCommands'
@@ -7,6 +8,7 @@ import { mediaKind } from './services/MediaService'
 import './MediaPage.css'
 
 export default function MediaPage() {
+  const prefs = useSettings()
   const input = useRef<HTMLInputElement>(null)
   const mediaRef = useRef<HTMLMediaElement>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -20,7 +22,7 @@ export default function MediaPage() {
   const kind = file && mediaKind(file)
 
   function select(next: File | null) {
-    voice.stop()
+    if (file || !voice.continuous) voice.stop()
     commands.clear()
     setReady(null)
     setVersion(v => v + 1)
@@ -86,6 +88,7 @@ export default function MediaPage() {
                   key={version}
                   nativeControls={!ready}
                   onReady={() => {
+                    if (!ready && mediaRef.current) mediaRef.current.playbackRate = prefs.speed
                     setReady(mediaRef.current)
                     setStatus('ready')
                   }}
@@ -111,9 +114,10 @@ export default function MediaPage() {
         <div className="media-commands">
           <form onSubmit={event => {
             event.preventDefault()
+            voice.stop()
             commands.submit(String(new FormData(event.currentTarget).get('phrase') ?? ''), 'manual')
           }}>
-            <button type="button" aria-pressed={voice.listening} disabled={!ready}
+            <button type="button" aria-pressed={voice.listening}
               onClick={voice.listening ? voice.stop : voice.start}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <rect x="9" y="2" width="6" height="13" rx="3" />
@@ -128,8 +132,8 @@ export default function MediaPage() {
             onChange={event => voice.setContinuous(event.target.checked)} /> Hands-free listening</label>
           <div role="status">
             {voice.message && <div>{voice.message}</div>}
-            {commands.last && <strong>{commands.last} · </strong>}
-            {commands.feedback}
+            {prefs.transcript && commands.last && <strong>{commands.last} · </strong>}
+            {prefs.feedback && commands.feedback}
           </div>
           <details>
             <summary>Supported commands</summary>

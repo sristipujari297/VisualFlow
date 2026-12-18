@@ -1,9 +1,10 @@
+import { preferences } from '../../services/preferences'
 interface SpeechRecognitionSession {
   lang: string
   continuous: boolean
   interimResults: boolean
   onresult: ((event: {
-    results: ArrayLike<ArrayLike<{ transcript: string }>>
+    results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }>
   }) => void) | null
   onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
@@ -14,6 +15,7 @@ interface SpeechRecognitionSession {
 type SpeechRecognitionConstructor = new () => SpeechRecognitionSession
 
 export function listenForCommand(callbacks: {
+  onInterim?: (text: string) => void
   onTranscript: (transcript: string) => void
   onError: (message: string, code?: string) => void
   onEnd: () => void
@@ -30,13 +32,15 @@ export function listenForCommand(callbacks: {
   }
 
   const recognition = new Recognition()
-  recognition.lang = 'en-IN'
+  recognition.lang = preferences().language
   recognition.continuous = false
-  recognition.interimResults = false
+  recognition.interimResults = Boolean(callbacks.onInterim)
 
   recognition.onresult = (event) => {
     const transcript = event.results[0]?.[0]?.transcript.trim()
-    if (transcript) callbacks.onTranscript(transcript)
+    if (!transcript) return
+    if (event.results[0]?.isFinal === false) callbacks.onInterim?.(transcript)
+    else callbacks.onTranscript(transcript)
   }
 
   recognition.onerror = ({ error }) => {

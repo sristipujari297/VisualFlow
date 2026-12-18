@@ -1,3 +1,5 @@
+import { preferences } from '../../services/preferences'
+import { assist } from '../../services/assistant'
 import { useEffect, useState, type RefObject } from 'react'
 import { interactionEngine } from '../../interaction/InteractionEngine'
 import { recognizeCommand } from '../../inputs/voice/CommandRecognizer'
@@ -14,9 +16,10 @@ export function useMediaCommands(ref: RefObject<HTMLMediaElement | null>,
     let active = true
     interactionEngine.setActiveModule('media')
     const release = interactionEngine.registerHandler('media', async command => {
-      if (command.module !== 'media' || ref.current !== ready) return
-      const result = await executeMediaCommand(ready, command, panel.current)
-      if (active && ref.current === ready) setFeedback(result)
+      if (command.module !== 'media' || ref.current !== ready) throw Error('Player unavailable.')
+      const result = await executeMediaCommand(ready, command, panel.current, preferences())
+      if (!active || ref.current !== ready) throw Error('The media changed.')
+      setFeedback(result)
     })
     return () => {
       active = false
@@ -42,6 +45,8 @@ export function useMediaCommands(ref: RefObject<HTMLMediaElement | null>,
 
   function submit(phrase: string, source: 'voice' | 'manual') {
     setLast(phrase)
+    const answer = assist(phrase)
+    if (answer) return setFeedback(answer)
     const command = recognizeCommand(phrase, source)
     if (command?.module !== 'media') return setFeedback('Media command not recognised.')
     void dispatch(command)

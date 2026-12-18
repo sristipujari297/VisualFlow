@@ -1,11 +1,26 @@
-import { useEffect, useRef, useState } from 'react'
+import { useSettings, save } from '../services/preferences'
+import { createContext, useContext, useLayoutEffect, useEffect, useRef, useState } from 'react'
 import { listenForCommand } from '../inputs/voice/SpeechToText'
 import { stopSpeaking } from '../inputs/voice/TextToSpeech'
 
-export function useVoiceRecognition(onPhrase: (phrase: string) => void) {
-  const [continuous, setContinuous] = useState(false)
+type Receiver = (phrase: string) => void
+type Owner = 'module' | 'assistant'
+
+export function useVoiceController() {
+  const receivers = useRef<Partial<Record<Owner, Receiver>>>({})
+  const [transcript, setTranscript] = useState('')
+  const { continuous, language } = useSettings()
+  const setContinuous = (value: boolean) => save({ continuous: value })
+
+  const handsFree = useRef(continuous)
+  useLayoutEffect(() => {
+    handsFree.current = continuous
+    if (!continuous) stop()
+  }, [continuous])
+  useEffect(() => { stop() }, [language])
   const [listening, setListening] = useState(false)
   const [message, setMessage] = useState('')
+  const resumeAfterInput = useRef<(() => void) | null>(null)
   const cancel = useRef<(() => void) | null>(null)
 
   useEffect(() => () => cancel.current?.(), [])
@@ -16,8 +31,9 @@ export function useVoiceRecognition(onPhrase: (phrase: string) => void) {
     setListening(false)
   }
 
-  function start() {
+  function start(owner: Owner) {
     if (cancel.current) return
+    setTranscript('')
     stopSpeaking()
     let timer: number | undefined
     let abort: (() => void) | null = null
@@ -25,35 +41,56 @@ export function useVoiceRecognition(onPhrase: (phrase: string) => void) {
     let active = true
     cancel.current = () => {
       active = false
+      resumeAfterInput.current = null
       window.clearTimeout(timer)
       abort?.()
+    }
+    // End the current utterance before a typed command can trigger narration.
+    resumeAfterInput.current = () => {
+      window.clearTimeout(timer)
+      abort?.()
+      abort = null
+      timer = window.setTimeout(listen, 400)
     }
     setListening(true)
     setMessage('')
 
     function listen() {
       if (!active) return
+      if (window.speechSynthesis?.speaking) {
+        timer = window.setTimeout(listen, 400)
+        return
+      }
       let heard = false
       let failed = false
       try {
         abort = listenForCommand({
+          onInterim(text) {
+            if (active && !heard) setTranscript(text)
+          },
           onTranscript(phrase) {
             if (!active || heard || failed) return
             heard = true
             retries = 0
             setMessage('')
-            onPhrase(phrase)
+            setTranscript(phrase)
+            if (/^stop listening[.!?]*$/i.test(phrase.trim())) {
+              stop()
+              setMessage('Listening stopped.')
+              return
+            }
+            receivers.current[owner]?.(phrase)
           },
           onError(message, code) {
             if (!active) return
             failed = true
             setMessage(message)
-            if (!continuous || (code !== 'no-speech' && code !== 'network')) stop()
+            if (!handsFree.current || (code !== 'no-speech' && code !== 'network')) stop()
           },
           onEnd() {
             if (!active) return
             abort = null
-            if (!continuous) return stop()
+            if (!handsFree.current) return stop()
             if ((!heard || failed) && ++retries > 2) {
               setMessage('Listening stopped. Check the microphone or connection and try again.')
               return stop()
@@ -70,5 +107,25 @@ export function useVoiceRecognition(onPhrase: (phrase: string) => void) {
     listen()
   }
 
-  return { continuous, setContinuous, listening, message, start, stop }
+  function beforeManualCommand() {
+    if (handsFree.current) resumeAfterInput.current?.()
+    else stop()
+  }
+
+  return { beforeManualCommand, receivers, transcript, clearMessage: () => setMessage(''), continuous, setContinuous, listening, message, start, stop }
+}
+
+export const VoiceContext = createContext<ReturnType<typeof useVoiceController> | null>(null)
+
+export function useVoiceRecognition(onPhrase: Receiver, owner: Owner = 'module') {
+  const controller = useContext(VoiceContext)
+  if (!controller) throw Error('Voice controller unavailable')
+  const { receivers } = controller
+  useLayoutEffect(() => {
+    receivers.current[owner] = onPhrase
+    return () => {
+      if (receivers.current[owner] === onPhrase) delete receivers.current[owner]
+    }
+  }, [receivers, owner, onPhrase])
+  return { ...controller, start: () => controller.start(owner) }
 }

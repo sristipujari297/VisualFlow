@@ -6,11 +6,12 @@ function clamp(value: number, min: number, max: number) {
 
 export async function executeMediaCommand(
   media: HTMLMediaElement | null, command: MediaCommand, container?: HTMLElement | null,
+  options = { seek: MEDIA_SEEK_SECONDS as number, step: 10 },
 ): Promise<string> {
   if (!media) throw Error('Please load a media file first.')
   if (media.error) throw Error('This file cannot be played.')
   if (media.readyState < 2) throw Error('Media is still loading.')
-  const { action, seconds = MEDIA_SEEK_SECONDS } = command
+  const { action, seconds = options.seek } = command
   switch (action) {
     case 'restart':
     case 'play':
@@ -43,7 +44,7 @@ export async function executeMediaCommand(
     }
     case 'volume_up':
     case 'volume_down':
-      media.volume = clamp(Math.round(media.volume * 100) + (action === 'volume_up' ? 10 : -10), 0, 100) / 100
+      media.volume = clamp(Math.round(media.volume * 100) + (action === 'volume_up' ? options.step : -options.step), 0, 100) / 100
       if (action === 'volume_up') media.muted = false
       return `Volume ${Math.round(media.volume * 100)}%${media.muted ? ' (muted)' : ''}`
     case 'speed_up':
