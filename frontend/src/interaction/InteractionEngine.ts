@@ -39,6 +39,8 @@ export class InteractionEngine {
     if (
       previous?.command.module === command.module &&
       previous.command.action === command.action &&
+      (command.module !== 'media' || previous.command.module !== 'media' ||
+        previous.command.seconds === command.seconds) &&
       startedAt - previous.startedAt < DUPLICATE_WINDOW_MS
     ) {
       return 'duplicate'

@@ -15,7 +15,7 @@ type SpeechRecognitionConstructor = new () => SpeechRecognitionSession
 
 export function listenForCommand(callbacks: {
   onTranscript: (transcript: string) => void
-  onError: (message: string) => void
+  onError: (message: string, code?: string) => void
   onEnd: () => void
 }): (() => void) | null {
   const browser = window as Window & {
@@ -43,9 +43,9 @@ export function listenForCommand(callbacks: {
     if (error === 'not-allowed' || error === 'service-not-allowed') {
       callbacks.onError('Microphone access was blocked. Check your browser permissions.')
     } else if (error === 'no-speech') {
-      callbacks.onError('No speech detected. Try again.')
+      callbacks.onError('No speech detected. Try again.', error)
     } else {
-      callbacks.onError(`Speech recognition failed (${error}). Try again.`)
+      callbacks.onError(`Speech recognition failed (${error}). Try again.`, error)
     }
   }
 

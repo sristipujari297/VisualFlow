@@ -4,7 +4,6 @@ interface NavItem {
   id: string
   label: string
   icon: ReactNode
-  active?: boolean
   disabled?: boolean
 }
 
@@ -89,12 +88,12 @@ function SettingsIcon() {
 }
 
 const primaryNavItems: NavItem[] = [
-  { id: 'overview', label: 'Overview', icon: <HomeIcon />, active: true },
+  { id: 'overview', label: 'Overview', icon: <HomeIcon /> },
   { id: 'documents', label: 'Documents', icon: <DocumentIcon />, disabled: true },
   { id: 'web-navigator', label: 'Web Navigator', icon: <GlobeIcon />, disabled: true },
   { id: 'email', label: 'Email', icon: <MailIcon />, disabled: true },
   { id: 'photos', label: 'Photos', icon: <PhotosIcon />, disabled: true },
-  { id: 'media', label: 'Media', icon: <PlayOutlineIcon />, disabled: true },
+  { id: 'media', label: 'Media', icon: <PlayOutlineIcon /> },
 ]
 
 const utilityNavItems: NavItem[] = [
@@ -102,10 +101,11 @@ const utilityNavItems: NavItem[] = [
   { id: 'settings', label: 'Settings', icon: <SettingsIcon />, disabled: true },
 ]
 
-function renderNavItem({ id, label, icon, active, disabled }: NavItem) {
-  if (active) {
+function renderNavItem({ id, label, icon, disabled }: NavItem, page: string) {
+  if (!disabled) {
+    const active = page === id
     return (
-      <a className="nav-item nav-item--active" href={`#${id}`} key={id} aria-current="page">
+      <a className={active ? 'nav-item nav-item--active' : 'nav-item'} href={`#${id}`} key={id} aria-current={active ? 'page' : undefined}>
         <span className="nav-item__icon">{icon}</span>
         <span>{label}</span>
       </a>
@@ -126,7 +126,7 @@ function renderNavItem({ id, label, icon, active, disabled }: NavItem) {
   )
 }
 
-export default function Sidebar() {
+export default function Sidebar({ page }: { page: string }) {
   return (
     <aside className="sidebar">
       <a className="brand" href="#overview">
@@ -138,13 +138,13 @@ export default function Sidebar() {
 
       <nav className="sidebar-nav" aria-label="Dashboard navigation">
         <div className="sidebar-nav__group">
-          {primaryNavItems.map(renderNavItem)}
+          {primaryNavItems.map(item => renderNavItem(item, page))}
         </div>
 
         <hr className="sidebar-divider" />
 
         <div className="sidebar-nav__group">
-          {utilityNavItems.map(renderNavItem)}
+          {utilityNavItems.map(item => renderNavItem(item, page))}
         </div>
       </nav>
     </aside>

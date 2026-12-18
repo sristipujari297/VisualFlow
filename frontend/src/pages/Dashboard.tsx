@@ -290,8 +290,9 @@ export default function Dashboard() {
               className={`module-card module-card--${tone}`}
               type="button"
               key={id}
-              aria-disabled="true"
-              title={`${name} module is not wired up yet`}
+              aria-disabled={id === 'media' ? undefined : true}
+              onClick={id === 'media' ? () => { window.location.hash = 'media' } : undefined}
+              title={id === 'media' ? undefined : `${name} module is not wired up yet`}
             >
               <div className="module-card__body">
                 <span className="module-card__icon">{icon}</span>
