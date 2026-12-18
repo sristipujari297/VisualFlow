@@ -219,14 +219,91 @@
   border-color: var(--burgundy-deep, #66152b);
 }
 
-.documents-pptx-note {
-  margin: -0.75rem 0 0;
-  padding: 0.7rem 1rem;
-  border-radius: 0.85rem;
-  background: rgba(223, 229, 235, 0.75);
-  border: 1px solid rgba(120, 96, 88, 0.16);
+.documents-conversion-card {
+  margin: auto;
+  max-width: 440px;
+  width: 100%;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(122, 28, 56, 0.18);
+  background: rgba(255, 255, 255, 0.86);
+  padding: 2.25rem 1.75rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  box-shadow: var(--shadow-soft, 0 8px 22px rgba(54, 34, 38, 0.06));
+}
+
+.documents-conversion-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(122, 28, 56, 0.2);
+  border-top-color: var(--burgundy, #7a1c36);
+  animation: documentsSpin 0.8s linear infinite;
+  margin-bottom: 0.35rem;
+}
+
+@keyframes documentsSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.documents-conversion-title {
+  margin: 0;
+  font-family: var(--font-serif, 'Georgia', serif);
+  font-size: 1.45rem;
+  font-weight: 500;
+  color: var(--ink-primary, #262023);
+}
+
+.documents-conversion-subtitle {
+  margin: 0;
+  font-size: 0.92rem;
   color: var(--ink-secondary, #5e5457);
-  font-size: 0.86rem;
+}
+
+.documents-conversion-filename {
+  margin: 0.25rem 0 0.65rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  background: rgba(122, 28, 56, 0.08);
+  color: var(--burgundy, #7a1c36);
+  font-size: 0.82rem;
+  font-weight: 500;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.documents-conversion-error {
+  border-radius: 1rem;
+  background: rgba(180, 35, 58, 0.08);
+  border: 1px solid rgba(180, 35, 58, 0.25);
+  padding: 1rem 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.documents-conversion-error__msg {
+  margin: 0;
+  color: #8c192c;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  flex: 1;
+  min-width: 200px;
+}
+
+.documents-conversion-error__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 /* Info Cards */

@@ -45,10 +45,16 @@ export interface PdfViewerHandle {
 interface PdfViewerProps {
   file: File;
   onClose: () => void;
+  documentType?: 'pdf' | 'ppt';
+  displayName?: string;
 }
 
 export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
-  ({ file, onClose }, ref) => {
+  ({ file, onClose, documentType = 'pdf', displayName }, ref) => {
+    const isPpt = documentType === 'ppt';
+    const unitLabel = isPpt ? 'Slide' : 'Page';
+    const unitLabelLower = isPpt ? 'slide' : 'page';
+    const shownFilename = displayName || file.name;
     const containerRef = useRef<HTMLDivElement>(null);
     const stageRef = useRef<HTMLDivElement>(null);
 
@@ -227,9 +233,12 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
               <ArrowLeft size={15} aria-hidden="true" />
               <span>Back</span>
             </button>
-            <p className="pdf-viewer__filename" title={file.name}>
-              {file.name}
+            <p className="pdf-viewer__filename" title={shownFilename}>
+              {shownFilename}
             </p>
+            {isPpt && (
+              <span className="pdf-viewer__type-badge">PPTX</span>
+            )}
           </div>
 
           <div className="pdf-viewer__topbar-right">
@@ -299,7 +308,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
               <>
                 <aside
                   className="pdf-viewer__thumbnails"
-                  aria-label="Page thumbnails"
+                  aria-label={`${unitLabel} thumbnails`}
                 >
                   {Array.from({ length: numPages }, (_, idx) => {
                     const num = idx + 1;
@@ -312,7 +321,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
                         className={`pdf-viewer__thumb ${
                           isActive ? 'pdf-viewer__thumb--active' : ''
                         }`}
-                        aria-label={`Go to page ${num}`}
+                        aria-label={`Go to ${unitLabelLower} ${num}`}
                         aria-current={isActive ? 'page' : undefined}
                       >
                         <div className="pdf-viewer__thumb-canvas">
@@ -353,12 +362,13 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
                 onClick={previousPage}
                 disabled={pageNumber <= 1}
                 className="pdf-viewer__btn pdf-viewer__btn--icon"
-                aria-label="Previous page"
+                aria-label={`Previous ${unitLabelLower}`}
               >
                 <ChevronLeft size={16} aria-hidden="true" />
               </button>
 
               <form onSubmit={handlePageSubmit} className="pdf-viewer__page-form">
+                {isPpt && <span>Slide</span>}
                 <input
                   type="text"
                   inputMode="numeric"
@@ -366,9 +376,9 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
                   onChange={(e) => setPageInput(e.target.value)}
                   onBlur={handlePageSubmit}
                   className="pdf-viewer__page-input"
-                  aria-label="Current page number"
+                  aria-label={`Current ${unitLabelLower} number`}
                 />
-                <span>/ {numPages}</span>
+                <span>{isPpt ? `of ${numPages}` : `/ ${numPages}`}</span>
               </form>
 
               <button
@@ -376,7 +386,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
                 onClick={nextPage}
                 disabled={pageNumber >= numPages}
                 className="pdf-viewer__btn pdf-viewer__btn--icon"
-                aria-label="Next page"
+                aria-label={`Next ${unitLabelLower}`}
               >
                 <ChevronRight size={16} aria-hidden="true" />
               </button>

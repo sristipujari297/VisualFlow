@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Eye,
   FileText,
@@ -8,6 +8,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import PdfViewer from '../components/documents/PdfViewer';
+import { convertPptxToPdf } from '../services/documentConversionService';
 import './DocumentsPage.css';
 
 const ACCEPTED_EXTENSIONS = ['.pdf', '.pptx'] as const;
@@ -32,10 +33,20 @@ function isSupportedDocument(file: File): boolean {
 
 export default function DocumentsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [convertedPdfFile, setConvertedPdfFile] = useState<File | null>(null);
   const [isViewerOpen, setIsViewerOpen] = useState(false);
+  const [isConverting, setIsConverting] = useState(false);
+  const [conversionError, setConversionError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;
@@ -48,6 +59,8 @@ export default function DocumentsPage() {
     }
 
     setErrorMessage(null);
+    setConversionError(null);
+    setConvertedPdfFile(null);
     setSelectedFile(file);
   };
 
@@ -82,7 +95,12 @@ export default function DocumentsPage() {
   };
 
   const handleRemoveFile = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsConverting(false);
+    setConversionError(null);
     setIsViewerOpen(false);
+    setConvertedPdfFile(null);
     setSelectedFile(null);
     setErrorMessage(null);
   };
@@ -90,12 +108,101 @@ export default function DocumentsPage() {
   const isPdf = selectedFile?.name.toLowerCase().endsWith('.pdf') ?? false;
   const isPptx = selectedFile?.name.toLowerCase().endsWith('.pptx') ?? false;
 
-  if (isViewerOpen && selectedFile && isPdf) {
+  const handleOpenDocument = async () => {
+    if (!selectedFile || isConverting) return;
+
+    if (isPdf) {
+      setIsViewerOpen(true);
+      return;
+    }
+
+    if (isPptx) {
+      if (convertedPdfFile) {
+        setIsViewerOpen(true);
+        return;
+      }
+
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      setConversionError(null);
+      setIsConverting(true);
+
+      try {
+        const pdfFile = await convertPptxToPdf(selectedFile, controller.signal);
+        if (controller.signal.aborted) return;
+        setConvertedPdfFile(pdfFile);
+        setIsViewerOpen(true);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Unable to convert this presentation. Please try again.';
+        setConversionError(message);
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+        setIsConverting(false);
+      }
+    }
+  };
+
+  const handleCancelConversion = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsConverting(false);
+    setConversionError(null);
+  };
+
+  if (isViewerOpen && selectedFile) {
+    if (isPdf) {
+      return (
+        <PdfViewer
+          file={selectedFile}
+          documentType="pdf"
+          onClose={() => setIsViewerOpen(false)}
+        />
+      );
+    }
+
+    if (isPptx && convertedPdfFile) {
+      return (
+        <PdfViewer
+          file={convertedPdfFile}
+          documentType="ppt"
+          displayName={selectedFile.name}
+          onClose={() => setIsViewerOpen(false)}
+        />
+      );
+    }
+  }
+
+  if (isConverting && selectedFile) {
     return (
-      <PdfViewer
-        file={selectedFile}
-        onClose={() => setIsViewerOpen(false)}
-      />
+      <main className="documents-page" aria-live="polite" aria-busy="true">
+        <div className="documents-conversion-card">
+          <div className="documents-conversion-spinner" aria-hidden="true" />
+          <h1 className="documents-conversion-title">
+            Converting your presentation...
+          </h1>
+          <p className="documents-conversion-subtitle">
+            Preparing your slides for viewing.
+          </p>
+          <p className="documents-conversion-filename">{selectedFile.name}</p>
+          <button
+            type="button"
+            onClick={handleCancelConversion}
+            className="documents-file-btn"
+          >
+            Cancel
+          </button>
+        </div>
+      </main>
     );
   }
 
@@ -174,10 +281,11 @@ export default function DocumentsPage() {
           </div>
 
           <div className="documents-file-card__actions">
-            {isPdf && (
+            {(isPdf || isPptx) && (
               <button
                 type="button"
-                onClick={() => setIsViewerOpen(true)}
+                onClick={handleOpenDocument}
+                disabled={isConverting}
                 className="documents-file-btn documents-file-btn--primary"
               >
                 <Eye size={14} strokeWidth={1.8} aria-hidden="true" />
@@ -204,10 +312,26 @@ export default function DocumentsPage() {
         </section>
       )}
 
-      {selectedFile && isPptx && (
-        <p className="documents-pptx-note" role="status">
-          PowerPoint (.pptx) viewing will be implemented in the next phase.
-        </p>
+      {conversionError && (
+        <div className="documents-conversion-error" role="alert">
+          <p className="documents-conversion-error__msg">{conversionError}</p>
+          <div className="documents-conversion-error__actions">
+            <button
+              type="button"
+              onClick={handleOpenDocument}
+              className="documents-file-btn documents-file-btn--primary"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => setConversionError(null)}
+              className="documents-file-btn"
+            >
+              Back
+            </button>
+          </div>
+        </div>
       )}
 
       <section
