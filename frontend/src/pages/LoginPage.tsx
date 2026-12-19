@@ -22,6 +22,17 @@ export const LoginPage: React.FC = () => {
 
   const handleGoogleSignIn = async () => {
     if (isSubmitting) return;
+
+    // Supabase OAuth cannot be framed inside an iframe (CSP frame-ancestors).
+    // If LoginPage is rendered inside the extension's floating iframe, open /login in a top-level tab.
+    if (window.self !== window.top) {
+      window.open(`${window.location.origin}/login`, '_blank', 'noopener,noreferrer');
+      setErrorMessage(
+        'Sign in opened in a new tab. Complete Google sign-in there, then reload this panel.'
+      );
+      return;
+    }
+
     setErrorMessage(null);
     setIsSubmitting(true);
 

@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
 
 // Authentication and setup pages
 import LandingPage from './pages/LandingPage';
@@ -9,11 +14,12 @@ import SetupPage from './pages/SetupPage';
 import CalibrationPage from './pages/CalibrationPage';
 import AuthCallbackPage from './pages/AuthCallbackPage';
 
-// Protected routes
+// Layouts and protected routes
 import ProtectedRoute from './components/ProtectedRoute';
+import Sidebar from './components/layout/Sidebar';
+import MainLayout from './components/layout/MainLayout';
 
 // Dashboard and modules
-import Sidebar from './components/layout/Sidebar';
 import Dashboard from './pages/Dashboard';
 import DocumentsPage from './pages/DocumentsPage';
 import HeadTrackingTestPage from './pages/HeadTrackingTestPage';
@@ -21,7 +27,12 @@ import MediaPage from './modules/media/MediaPage';
 import SearchPage from './pages/SearchPage';
 import SettingsPage from './pages/SettingsPage';
 
-// Voice integration
+// Sristi's web and gesture integration
+import { WebPage } from './modules/web/WebPage';
+import { GestureIndicator } from './components/tracking/GestureIndicator';
+import { FloatingControlPanel } from './components/controls/FloatingControlPanel';
+
+// Arya's voice integration
 import {
   useVoiceController,
   VoiceContext,
@@ -89,11 +100,20 @@ export function App() {
 
   return (
     <Routes>
+      {/* Public authentication and landing pages */}
+
       <Route path="/" element={<LandingPage />} />
 
       <Route path="/login" element={<LoginPage />} />
 
       <Route path="/register" element={<RegisterPage />} />
+
+      <Route
+        path="/auth/callback"
+        element={<AuthCallbackPage />}
+      />
+
+      {/* Protected setup and calibration */}
 
       <Route
         path="/setup"
@@ -113,10 +133,7 @@ export function App() {
         }
       />
 
-      <Route
-        path="/auth/callback"
-        element={<AuthCallbackPage />}
-      />
+      {/* Dashboard with voice integration */}
 
       <Route
         path="/dashboard"
@@ -126,6 +143,8 @@ export function App() {
           </ProtectedRoute>
         }
       />
+
+      {/* Documents with collapsible sidebar */}
 
       <Route
         path="/documents"
@@ -147,6 +166,8 @@ export function App() {
         }
       />
 
+      {/* Head tracking test */}
+
       <Route
         path="/head-tracking-test"
         element={
@@ -154,6 +175,37 @@ export function App() {
             <HeadTrackingTestPage />
           </ProtectedRoute>
         }
+      />
+
+      {/* Sristi's floating control panel */}
+
+      <Route
+        path="/floating-control"
+        element={<FloatingControlPanel />}
+      />
+
+      {/* Sristi's Web Navigator and Gesture Lab */}
+
+      <Route
+        element={
+          <ProtectedRoute>
+            <MainLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/web" element={<WebPage />} />
+
+        <Route
+          path="/gesture-lab"
+          element={<GestureIndicator />}
+        />
+      </Route>
+
+      {/* Fallback for invalid URLs */}
+
+      <Route
+        path="*"
+        element={<Navigate to="/" replace />}
       />
     </Routes>
   );

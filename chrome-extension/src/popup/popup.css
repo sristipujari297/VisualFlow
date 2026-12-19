@@ -1,0 +1,637 @@
+:root {
+  --vf-burgundy: #7A1E3A;
+  --vf-burgundy-rich: #8A1E41;
+  --vf-rose: #A94463;
+  --vf-blush: #F4D6DD;
+  --vf-blush-soft: #FADEE6;
+  --vf-bg: #F2EFF7;
+  --vf-surface: #F8F7FB;
+  --vf-card: #FAF6F8;
+  --vf-text: #1F1F27;
+  --vf-text-secondary: #3E3D4C;
+  --vf-muted: #6A6877;
+  --vf-border: #EAD6DE;
+  --vf-divider: #EADCE2;
+  --vf-success: #22C55E;
+  --vf-success-deep: #1E8E3E;
+  --vf-error: #EF4444;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 384px;
+  min-width: 340px;
+  max-width: 100%;
+  background-color: var(--vf-blush-soft);
+  color: var(--vf-text);
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.vf-popup {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background-color: #FADCE5;
+  padding: 18px 18px 20px;
+}
+
+/* Subtle decorative wave under header matching reference */
+.vf-header-wave {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 112px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.vf-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 1. Header */
+.vf-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 6px;
+}
+
+.vf-brand-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.vf-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.vf-brand-logo {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.vf-brand-title {
+  margin: 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.vf-brand-visual {
+  color: var(--vf-text);
+}
+
+.vf-brand-flow {
+  color: var(--vf-burgundy);
+}
+
+.vf-tagline {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--vf-text-secondary);
+  letter-spacing: -0.005em;
+}
+
+.vf-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.vf-header-divider {
+  width: 1px;
+  height: 28px;
+  background-color: #DFBEC9;
+}
+
+.vf-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--vf-text);
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.vf-icon-btn:hover {
+  background-color: rgba(122, 30, 58, 0.08);
+  color: var(--vf-burgundy);
+}
+
+.vf-icon-btn:focus-visible {
+  outline: 2px solid var(--vf-burgundy);
+  outline-offset: 1px;
+}
+
+/* Shared Surface Cards */
+.vf-card {
+  background-color: var(--vf-surface);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 18px;
+  box-shadow:
+    0 4px 14px -4px rgba(88, 28, 48, 0.08),
+    0 1px 3px rgba(31, 31, 39, 0.04);
+}
+
+/* 2. Connection Status Card */
+.vf-status-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 16px;
+  gap: 12px;
+}
+
+.vf-status-left {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+
+.vf-status-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.vf-status-dot--connected {
+  background-color: var(--vf-success-deep);
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
+}
+
+.vf-status-dot--checking {
+  background-color: #D97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.15);
+}
+
+.vf-status-dot--disconnected {
+  background-color: var(--vf-error);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15);
+}
+
+.vf-card-heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--vf-text);
+}
+
+.vf-card-subtitle {
+  margin: 2px 0 0;
+  font-size: 12.25px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--vf-text-secondary);
+}
+
+.vf-chrome-icon {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+/* 3. Enable Controls Card */
+.vf-controls-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  gap: 12px;
+}
+
+/* Toggle Switch */
+.vf-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 52px;
+  height: 28px;
+  padding: 3px;
+  border: none;
+  border-radius: 9999px;
+  background-color: #D8C7CF;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.vf-switch--lg {
+  width: 56px;
+  height: 30px;
+}
+
+.vf-switch--on {
+  background-color: var(--vf-burgundy-rich);
+}
+
+.vf-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.vf-switch:focus-visible {
+  outline: 2px solid var(--vf-burgundy);
+  outline-offset: 2px;
+}
+
+.vf-switch-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background-color: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transform: translateX(0);
+  transition: transform 0.2s ease;
+}
+
+.vf-switch--lg .vf-switch-thumb {
+  width: 24px;
+  height: 24px;
+}
+
+.vf-switch--on .vf-switch-thumb {
+  transform: translateX(24px);
+}
+
+.vf-switch--lg.vf-switch--on .vf-switch-thumb {
+  transform: translateX(26px);
+}
+
+/* 4. Input Methods Card */
+.vf-inputs-card {
+  padding: 15px 16px 10px;
+  border-radius: 20px;
+}
+
+.vf-inputs-header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding-bottom: 10px;
+}
+
+.vf-inputs-header-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--vf-burgundy);
+  flex-shrink: 0;
+}
+
+.vf-inputs-header-divider {
+  width: 1px;
+  height: 32px;
+  background-color: #DFC5CE;
+  flex-shrink: 0;
+}
+
+.vf-input-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vf-input-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 2px;
+  border-top: 1px solid var(--vf-divider);
+}
+
+.vf-input-row:first-child {
+  border-top: none;
+}
+
+.vf-input-row--inactive {
+  opacity: 0.62;
+}
+
+.vf-input-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vf-input-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--vf-burgundy);
+  flex-shrink: 0;
+}
+
+.vf-input-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--vf-text);
+  white-space: nowrap;
+}
+
+.vf-input-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.vf-active-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.25px;
+  font-weight: 600;
+  min-width: 62px;
+}
+
+.vf-active-badge--active {
+  color: var(--vf-success-deep);
+}
+
+.vf-active-badge--standby {
+  color: var(--vf-muted);
+  font-weight: 500;
+}
+
+.vf-active-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.vf-active-dot--active {
+  background-color: var(--vf-success-deep);
+}
+
+.vf-active-dot--standby {
+  background-color: #9D98AE;
+}
+
+/* 5. Pause Tracking Button */
+.vf-pause-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 46px;
+  margin-top: 2px;
+  border: none;
+  border-radius: 9999px;
+  background-color: var(--vf-burgundy-rich);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 5px 14px -4px rgba(122, 30, 58, 0.35);
+  transition: background-color 0.18s ease, opacity 0.18s ease, transform 0.12s ease;
+}
+
+.vf-pause-btn:hover:not(:disabled) {
+  background-color: var(--vf-burgundy);
+}
+
+.vf-pause-btn:active:not(:disabled) {
+  transform: scale(0.992);
+}
+
+.vf-pause-btn--paused {
+  background-color: var(--vf-rose);
+}
+
+.vf-pause-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.vf-pause-btn:focus-visible {
+  outline: 2px solid var(--vf-burgundy);
+  outline-offset: 2px;
+}
+
+.vf-pause-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vf-pause-bar {
+  width: 4px;
+  height: 15px;
+  border-radius: 2px;
+  background-color: #FFFFFF;
+}
+
+/* 6. Go to VisualFlow Dashboard Button */
+.vf-dashboard-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  width: 100%;
+  height: 44px;
+  border: 1.25px solid var(--vf-burgundy);
+  border-radius: 9999px;
+  background-color: var(--vf-surface);
+  color: var(--vf-burgundy);
+  font-family: inherit;
+  font-size: 14.25px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.vf-dashboard-btn:hover {
+  background-color: var(--vf-blush);
+}
+
+.vf-dashboard-btn:focus-visible {
+  outline: 2px solid var(--vf-burgundy);
+  outline-offset: 2px;
+}
+
+/* 7. Connection Error Card */
+.vf-error-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-top: 2px;
+  padding: 13px 34px 13px 15px;
+  border-radius: 18px;
+  background-color: #FADDE5;
+  border: 1px solid #E8BAC7;
+  box-shadow: 0 3px 10px -3px rgba(122, 30, 58, 0.08);
+}
+
+.vf-error-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-right: 12px;
+  border-right: 1px solid #E5B9C6;
+  color: var(--vf-error);
+  flex-shrink: 0;
+  align-self: stretch;
+}
+
+.vf-error-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.vf-error-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--vf-burgundy);
+  line-height: 1.25;
+}
+
+.vf-error-text {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--vf-text);
+}
+
+.vf-error-dismiss {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--vf-burgundy);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.vf-error-dismiss:hover {
+  background-color: rgba(122, 30, 58, 0.1);
+}
+
+.vf-error-dismiss:focus-visible {
+  outline: 2px solid var(--vf-burgundy);
+}
+
+
+/* 4. Website Access Card */
+.vf-website-access-card {
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+
+.vf-website-access-header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 12px;
+}
+
+.vf-website-access-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background-color: var(--vf-blush);
+  color: var(--vf-burgundy);
+  flex-shrink: 0;
+}
+
+.vf-website-access-description {
+  margin: 4px 0 0;
+  color: var(--vf-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.vf-website-access-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 39px;
+  padding: 9px 12px;
+  border: 1px solid var(--vf-burgundy);
+  border-radius: 9999px;
+  background-color: var(--vf-burgundy-rich);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.18s ease, opacity 0.18s ease;
+}
+
+.vf-website-access-btn:hover:not(:disabled) {
+  background-color: var(--vf-burgundy);
+}
+
+.vf-website-access-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.vf-website-access-btn:focus-visible {
+  outline: 2px solid var(--vf-burgundy);
+  outline-offset: 2px;
+}
+
+.vf-website-access-status {
+  margin: 9px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--vf-muted);
+}
+
+.vf-website-access-status--success {
+  color: var(--vf-success-deep);
+}
+
+.vf-website-access-status--error {
+  color: var(--vf-error);
+}

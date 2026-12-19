@@ -8,9 +8,11 @@ import {
   Globe,
   Mail,
   Image,
+  Hand,
   Crosshair,
   Settings,
   Square,
+  X,
 } from 'lucide-react'
 import { stopSpeaking } from '../../inputs/voice/TextToSpeech'
 import type { ReactNode } from 'react'
@@ -18,6 +20,8 @@ import type { ReactNode } from 'react'
 interface SidebarProps {
   collapsed?: boolean
   onToggleCollapse?: () => void
+  isOpen?: boolean
+  onClose?: () => void
 }
 
 interface NavItem {
@@ -45,7 +49,7 @@ const primaryNavItems: NavItem[] = [
     id: 'web-navigator',
     label: 'Web Navigator',
     icon: <Globe />,
-    disabled: true,
+    to: '/web',
   },
   {
     id: 'email',
@@ -63,25 +67,34 @@ const primaryNavItems: NavItem[] = [
     id: 'search',
     label: 'Smart Search',
     icon: <Globe />,
+    to: '/dashboard#search',
   },
   {
     id: 'media',
     label: 'Media',
     icon: <Play />,
+    to: '/dashboard#media',
   },
 ]
 
 const utilityNavItems: NavItem[] = [
   {
+    id: 'gesture-lab',
+    label: 'Gesture Lab',
+    icon: <Hand />,
+    to: '/gesture-lab',
+  },
+  {
     id: 'calibration',
     label: 'Calibration',
     icon: <Crosshair />,
-    disabled: true,
+    to: '/calibration',
   },
   {
     id: 'settings',
     label: 'Settings',
     icon: <Settings />,
+    to: '/dashboard#settings',
   },
 ]
 
@@ -89,35 +102,18 @@ function renderNavItem(
   { id, label, icon, to, disabled }: NavItem,
   pathname: string,
   hash: string,
-  collapsed: boolean
+  collapsed: boolean,
+  onClose?: () => void
 ) {
   if (!disabled && to) {
-    const isActive = pathname === to && !hash
+    const isActive = `${pathname}${hash}` === to
 
     return (
       <Link
         className={`nav-item ${isActive ? 'nav-item--active' : ''}`}
         to={to}
         key={id}
-        title={collapsed ? label : undefined}
-        aria-label={collapsed ? label : undefined}
-        aria-current={isActive ? 'page' : undefined}
-      >
-        <span className="nav-item__icon">{icon}</span>
-        <span className="nav-item__label">{label}</span>
-      </Link>
-    )
-  }
-
-  if (!disabled) {
-    const isActive =
-      pathname === '/dashboard' && hash === `#${id}`
-
-    return (
-      <Link
-        className={`nav-item ${isActive ? 'nav-item--active' : ''}`}
-        to={`/dashboard#${id}`}
-        key={id}
+        onClick={onClose}
         title={collapsed ? label : undefined}
         aria-label={collapsed ? label : undefined}
         aria-current={isActive ? 'page' : undefined}
@@ -143,83 +139,131 @@ function renderNavItem(
   )
 }
 
-export default function Sidebar({
+export function Sidebar({
   collapsed = false,
   onToggleCollapse,
+  isOpen,
+  onClose,
 }: SidebarProps) {
   const { pathname, hash } = useLocation()
 
+  const hasMobileControls = isOpen !== undefined
+
   return (
-    <aside
-      className={`sidebar ${collapsed ? 'sidebar--collapsed' : ''}`}
-    >
-      <div className="sidebar-top">
-        <Link
-          className="brand"
-          to="/dashboard"
-          title={collapsed ? 'VisualFlow' : undefined}
-          aria-label="VisualFlow"
-        >
-          <span className="brand__icon">
-            <Play />
-          </span>
-          <span className="brand__text">VisualFlow</span>
-        </Link>
+    <>
+      {hasMobileControls && isOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/20 backdrop-blur-[1px] lg:hidden"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
 
-        {onToggleCollapse && (
-          <button
-            type="button"
-            className="sidebar-toggle"
-            onClick={onToggleCollapse}
-            aria-label={
-              collapsed ? 'Expand sidebar' : 'Collapse sidebar'
-            }
-            title={
-              collapsed ? 'Expand sidebar' : 'Collapse sidebar'
-            }
+      <aside
+        aria-label="Primary Sidebar"
+        className={[
+          'sidebar',
+          collapsed ? 'sidebar--collapsed' : '',
+          hasMobileControls
+            ? `fixed inset-y-0 left-0 z-40 transition-transform duration-300 lg:static lg:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'
+            }`
+            : '',
+        ].join(' ')}
+      >
+        <div className="sidebar-top">
+          <Link
+            className="brand"
+            to="/dashboard"
+            onClick={onClose}
+            title={collapsed ? 'VisualFlow' : undefined}
+            aria-label="VisualFlow"
           >
-            {collapsed ? (
-              <PanelLeftOpen size={16} aria-hidden="true" />
-            ) : (
-              <PanelLeftClose size={16} aria-hidden="true" />
+            <span className="brand__icon">
+              <Play />
+            </span>
+            <span className="brand__text">VisualFlow</span>
+          </Link>
+
+          {onToggleCollapse && (
+            <button
+              type="button"
+              className="sidebar-toggle"
+              onClick={onToggleCollapse}
+              aria-label={
+                collapsed ? 'Expand sidebar' : 'Collapse sidebar'
+              }
+              title={
+                collapsed ? 'Expand sidebar' : 'Collapse sidebar'
+              }
+            >
+              {collapsed ? (
+                <PanelLeftOpen size={16} aria-hidden="true" />
+              ) : (
+                <PanelLeftClose size={16} aria-hidden="true" />
+              )}
+            </button>
+          )}
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 lg:hidden"
+              aria-label="Close navigation menu"
+            >
+              <X size={20} />
+            </button>
+          )}
+        </div>
+
+        <nav
+          className="sidebar-nav"
+          aria-label="Dashboard navigation"
+        >
+          <div className="sidebar-nav__group">
+            {primaryNavItems.map((item) =>
+              renderNavItem(
+                item,
+                pathname,
+                hash,
+                collapsed,
+                onClose
+              )
             )}
-          </button>
-        )}
-      </div>
+          </div>
 
-      <nav
-        className="sidebar-nav"
-        aria-label="Dashboard navigation"
-      >
-        <div className="sidebar-nav__group">
-          {primaryNavItems.map((item) =>
-            renderNavItem(item, pathname, hash, collapsed)
-          )}
-        </div>
+          <hr className="sidebar-divider" />
 
-        <hr className="sidebar-divider" />
+          <div className="sidebar-nav__group">
+            {utilityNavItems.map((item) =>
+              renderNavItem(
+                item,
+                pathname,
+                hash,
+                collapsed,
+                onClose
+              )
+            )}
+          </div>
+        </nav>
 
-        <div className="sidebar-nav__group">
-          {utilityNavItems.map((item) =>
-            renderNavItem(item, pathname, hash, collapsed)
-          )}
-        </div>
-      </nav>
-
-      <button
-        type="button"
-        className="nav-item"
-        onClick={() => stopSpeaking()}
-        title="Stop speaking"
-        aria-label="Stop speaking"
-      >
-        <span className="nav-item__icon">
-          <Square />
-        </span>
-        <span className="nav-item__label">
-          Stop speaking
-        </span>
-      </button>
-    </aside>
+        <button
+          type="button"
+          className="nav-item"
+          onClick={() => stopSpeaking()}
+          title="Stop speaking"
+          aria-label="Stop speaking"
+        >
+          <span className="nav-item__icon">
+            <Square />
+          </span>
+          <span className="nav-item__label">
+            Stop speaking
+          </span>
+        </button>
+      </aside>
+    </>
   )
 }
+
+export default Sidebar
