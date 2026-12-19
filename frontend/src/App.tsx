@@ -12,6 +12,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Sidebar from './components/layout/Sidebar';
 import Dashboard from './pages/Dashboard';
 import DocumentsPage from './pages/DocumentsPage';
+import HeadTrackingTestPage from './pages/HeadTrackingTestPage';
 import './dashboard.css';
 
 export function App() {
@@ -57,6 +58,15 @@ export function App() {
               <Sidebar />
               <DocumentsPage />
             </div>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/head-tracking-test"
+        element={
+          <ProtectedRoute>
+            <HeadTrackingTestPage />
           </ProtectedRoute>
         }
       />
