@@ -1,9 +1,11 @@
 import { recognizeSearch } from '../../inputs/voice/IntentProcessor'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { recognizeCommand } from '../../inputs/voice/CommandRecognizer'
-import { listenForCommand } from '../../inputs/voice/SpeechToText'
+import { useVoiceRecognition } from '../../hooks/useVoiceRecognition'
+import { assist } from '../../services/assistant'
+import { useSettings } from '../../services/preferences'
 import { buildYouTubeSearchUrl } from '../../services/youtubeSearch'
-import { speakText, stopSpeaking } from '../../inputs/voice/TextToSpeech'
+import { speakText } from '../../inputs/voice/TextToSpeech'
 import type { Command } from '../../../../shared/types/command.types'
 import { interactionEngine } from '../../interaction/InteractionEngine'
 
@@ -12,28 +14,34 @@ export default function CommandPreview() {
   const [feedback, setFeedback] = useState('')
   const [transcript, setTranscript] = useState('')
   const [youtubeUrl, setYouTubeUrl] = useState<string | null>(null)
-  const [isListening, setIsListening] = useState(false)
-  const cancelListening = useRef<(() => void) | null>(null)
-
+  const prefs = useSettings()
+  const mic = useVoiceRecognition(phrase => {
+    setTranscript(phrase)
+    previewCommand(phrase, 'voice')
+  })
+  const isListening = mic.listening
   const [pendingCommand, setPendingCommand] = useState<Command | null>(null)
-const [testSlide, setTestSlide] = useState(1)
+  const [testSlide, setTestSlide] = useState(1)
 
 useEffect(() => {
-  return interactionEngine.registerHandler('ppt', (command) => {
+  const release = interactionEngine.registerHandler('ppt', (command) => {
     if (command.module !== 'ppt') return
 
     const direction = command.action === 'next_slide' ? 1 : -1
     setTestSlide((current) => Math.min(3, Math.max(1, current + direction)))
   })
+  return () => { release(); interactionEngine.setActiveModule(null) }
 }, [])
-
-  useEffect(() => {
-    return () => cancelListening.current?.()
-  }, [])
 
   function previewCommand(phrase: string, source: 'voice' | 'manual') {
    setPendingCommand(null)
-    const search = recognizeSearch(phrase)
+    const answer = assist(phrase)
+    if (answer) {
+      setYouTubeUrl(null)
+      setFeedback(answer)
+      return
+    }
+    const search = recognizeSearch(phrase, source)
 
   setYouTubeUrl(
     search?.service === 'YouTube' ? buildYouTubeSearchUrl(search.query) : null,
@@ -59,30 +67,6 @@ useEffect(() => {
   setFeedback(`${moduleLabels[command.module]} → ${readableAction}`)
 }
 
-  function startListening() {
-    if (cancelListening.current) return
-
-    stopSpeaking()
-    setTranscript('')
-    setFeedback('')
-    setYouTubeUrl(null)
-
-    const cancel = listenForCommand({
-      onTranscript: (phrase) => {
-        setTranscript(phrase)
-        previewCommand(phrase, 'voice')
-      },
-      onError: setFeedback,
-      onEnd: () => {
-        cancelListening.current = null
-        setIsListening(false)
-      },
-    })
-
-    cancelListening.current = cancel
-    setIsListening(cancel !== null)
-  }
-
   return (
     <section aria-labelledby="command-preview-heading">
       <h2 id="command-preview-heading">Command preview</h2>
@@ -104,14 +88,20 @@ useEffect(() => {
           required
         />
         <button type="submit" disabled={isListening}>Preview command</button>
-        <button type="button" onClick={startListening} disabled={isListening}>
-          {isListening ? 'Listening…' : 'Speak command'}
+        <button type="button" onClick={isListening ? mic.stop : () => {
+          setTranscript('')
+          setFeedback('')
+          setYouTubeUrl(null)
+          mic.start()
+        }}>
+          {isListening ? 'Listening · Stop' : 'Speak command'}
         </button>
       </form>
 
       <div role="status">
-        {transcript && <p>Heard “{transcript}”</p>}
-        {feedback && <p>{feedback}</p>}
+        {mic.message && <p>{mic.message}</p>}
+        {prefs.transcript && transcript && <p>Heard “{transcript}”</p>}
+        {prefs.feedback && feedback && <p>{feedback}</p>}
       </div>
 
       <p aria-live="polite">Test presentation: slide {testSlide} / 3</p>

@@ -1,3 +1,4 @@
+import { preferences } from '../../services/preferences'
 export function stopSpeaking(): void {
   window.speechSynthesis?.cancel()
 }
@@ -8,7 +9,12 @@ export function speakText(text: string): boolean {
   }
 
   const utterance = new SpeechSynthesisUtterance(text)
-  utterance.lang = 'en-IN'
+  const prefs = preferences()
+  utterance.lang = prefs.language
+  utterance.voice = window.speechSynthesis.getVoices().find(v => v.voiceURI === prefs.voice) ?? null
+  utterance.rate = prefs.rate
+  utterance.pitch = prefs.pitch
+  utterance.volume = prefs.volume
 
   stopSpeaking()
   window.speechSynthesis.speak(utterance)

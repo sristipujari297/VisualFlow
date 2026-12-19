@@ -407,17 +407,28 @@ export default function Dashboard() {
         <div className="module-grid">
           {modules.map(({ id, name, description, tone, icon }) => {
             const isDocuments = id === 'documents'
+            const isMedia = id === 'media'
+            const isEnabled = isDocuments || isMedia
+
             return (
               <button
                 className={`module-card module-card--${tone}`}
                 type="button"
                 key={id}
-                onClick={isDocuments ? () => navigate('/documents') : undefined}
-                aria-disabled={isDocuments ? undefined : 'true'}
+                onClick={
+                  isDocuments
+                    ? () => navigate('/documents')
+                    : isMedia
+                      ? () => { window.location.hash = 'media' }
+                      : undefined
+                }
+                aria-disabled={isEnabled ? undefined : true}
                 title={
                   isDocuments
                     ? 'Open Documents'
-                    : `${name} module is not wired up yet`
+                    : isMedia
+                      ? 'Open Media'
+                      : `${name} module is not wired up yet`
                 }
               >
                 <div className="module-card__body">
@@ -433,6 +444,7 @@ export default function Dashboard() {
           })}
         </div>
       </section>
+      <div className="vf-links"><a href="#search">Smart Search ↗</a><a href="#settings">Settings</a></div>
       <CommandPreview />
     </main>
   )

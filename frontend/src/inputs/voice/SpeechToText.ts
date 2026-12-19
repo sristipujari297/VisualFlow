@@ -1,9 +1,10 @@
+import { preferences } from '../../services/preferences'
 interface SpeechRecognitionSession {
   lang: string
   continuous: boolean
   interimResults: boolean
   onresult: ((event: {
-    results: ArrayLike<ArrayLike<{ transcript: string }>>
+    results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }>
   }) => void) | null
   onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
@@ -14,8 +15,9 @@ interface SpeechRecognitionSession {
 type SpeechRecognitionConstructor = new () => SpeechRecognitionSession
 
 export function listenForCommand(callbacks: {
+  onInterim?: (text: string) => void
   onTranscript: (transcript: string) => void
-  onError: (message: string) => void
+  onError: (message: string, code?: string) => void
   onEnd: () => void
 }): (() => void) | null {
   const browser = window as Window & {
@@ -30,22 +32,24 @@ export function listenForCommand(callbacks: {
   }
 
   const recognition = new Recognition()
-  recognition.lang = 'en-IN'
+  recognition.lang = preferences().language
   recognition.continuous = false
-  recognition.interimResults = false
+  recognition.interimResults = Boolean(callbacks.onInterim)
 
   recognition.onresult = (event) => {
     const transcript = event.results[0]?.[0]?.transcript.trim()
-    if (transcript) callbacks.onTranscript(transcript)
+    if (!transcript) return
+    if (event.results[0]?.isFinal === false) callbacks.onInterim?.(transcript)
+    else callbacks.onTranscript(transcript)
   }
 
   recognition.onerror = ({ error }) => {
     if (error === 'not-allowed' || error === 'service-not-allowed') {
       callbacks.onError('Microphone access was blocked. Check your browser permissions.')
     } else if (error === 'no-speech') {
-      callbacks.onError('No speech detected. Try again.')
+      callbacks.onError('No speech detected. Try again.', error)
     } else {
-      callbacks.onError(`Speech recognition failed (${error}). Try again.`)
+      callbacks.onError(`Speech recognition failed (${error}). Try again.`, error)
     }
   }
 
