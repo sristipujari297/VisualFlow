@@ -1,0 +1,642 @@
+.calibration-page {
+  --vf-charcoal: #2c2d34;
+  --vf-muted-text: #4c4e59;
+  --vf-burgundy: #7a1c38;
+  --vf-burgundy-hover: #64152d;
+  --vf-border: rgba(44, 45, 52, 0.14);
+
+  min-height: 100dvh;
+  width: 100%;
+  color: var(--vf-charcoal);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: radial-gradient(
+      circle at 14% 86%,
+      rgba(242, 224, 202, 0.55) 0%,
+      rgba(242, 224, 202, 0) 48%
+    ),
+    radial-gradient(
+      circle at 76% 32%,
+      rgba(212, 206, 226, 0.72) 0%,
+      rgba(212, 206, 226, 0) 52%
+    ),
+    linear-gradient(135deg, #eae8ee 0%, #dcdbe3 50%, #d6d2dd 100%);
+  display: flex;
+  flex-direction: column;
+}
+
+.calibration-page *,
+.calibration-page *::before,
+.calibration-page *::after {
+  box-sizing: border-box;
+}
+
+/* Header */
+.cal-header {
+  width: 100%;
+  padding: 16px clamp(20px, 4vw, 56px);
+  border-bottom: 1px solid rgba(118, 114, 136, 0.16);
+  background: rgba(238, 236, 243, 0.52);
+  backdrop-filter: blur(8px);
+}
+
+.cal-header__inner {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.cal-logo {
+  text-decoration: none;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.55rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.cal-logo__visual {
+  color: var(--vf-charcoal);
+}
+
+.cal-logo__flow {
+  color: var(--vf-burgundy);
+}
+
+.cal-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cal-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--vf-muted-text);
+}
+
+.cal-step__badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border: 1px solid rgba(44, 45, 52, 0.2);
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.cal-step--completed {
+  color: var(--vf-charcoal);
+}
+
+.cal-step--completed .cal-step__badge {
+  background: rgba(122, 28, 56, 0.12);
+  border-color: rgba(122, 28, 56, 0.35);
+  color: var(--vf-burgundy);
+}
+
+.cal-step--current {
+  color: var(--vf-burgundy);
+  font-weight: 600;
+}
+
+.cal-step--current .cal-step__badge {
+  background: var(--vf-burgundy);
+  border-color: var(--vf-burgundy);
+  color: #ffffff;
+}
+
+.cal-step__divider {
+  width: 22px;
+  height: 1px;
+  background: rgba(44, 45, 52, 0.2);
+}
+
+/* Main */
+.cal-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 30px clamp(20px, 4vw, 40px) 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.cal-intro {
+  text-align: center;
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+.cal-title {
+  margin: 0 0 8px;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: clamp(2rem, 3.6vw, 2.65rem);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+
+.cal-subtitle {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.55;
+  color: var(--vf-muted-text);
+}
+
+/* Overall Progress & Method Tabs */
+.cal-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.cal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cal-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  border: 1px solid var(--vf-border);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--vf-charcoal);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cal-tab--active {
+  background: var(--vf-burgundy);
+  border-color: var(--vf-burgundy);
+  color: #ffffff;
+}
+
+.cal-overall-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.84rem;
+  color: var(--vf-muted-text);
+}
+
+.cal-overall-bar {
+  width: 120px;
+  height: 7px;
+  border-radius: 9999px;
+  background: rgba(44, 45, 52, 0.12);
+  overflow: hidden;
+}
+
+.cal-overall-fill {
+  height: 100%;
+  background: var(--vf-burgundy);
+}
+
+/* Cards */
+.cal-card {
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 18px 40px rgba(34, 32, 48, 0.08);
+  padding: 26px;
+}
+
+.cal-card--two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 26px;
+  align-items: start;
+}
+
+.cal-camera-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cal-camera-placeholder {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  border: 1.5px dashed rgba(122, 28, 56, 0.25);
+  background: rgba(248, 244, 241, 0.85);
+  color: var(--vf-muted-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+}
+
+.cal-camera-placeholder__text {
+  margin: 0;
+  font-size: 0.88rem;
+  max-width: 240px;
+}
+
+.cal-camera-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--vf-muted-text);
+}
+
+.cal-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(44, 45, 52, 0.35);
+}
+
+.cal-details-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cal-step-pill {
+  display: inline-block;
+  padding: 4px 11px;
+  border-radius: 9999px;
+  background: rgba(122, 28, 56, 0.1);
+  color: var(--vf-burgundy);
+  font-size: 0.76rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.cal-gesture-title {
+  margin: 0 0 6px;
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--vf-charcoal);
+}
+
+.cal-gesture-instructions {
+  margin: 0 0 6px;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--vf-muted-text);
+}
+
+.cal-gesture-action {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--vf-charcoal);
+}
+
+.cal-feedback-box {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(248, 244, 241, 0.9);
+  border: 1px solid var(--vf-border);
+  font-size: 0.84rem;
+  color: var(--vf-muted-text);
+}
+
+.cal-steps-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cal-step-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--vf-border);
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 0.8rem;
+}
+
+.cal-step-item--active {
+  border-color: var(--vf-burgundy);
+  background: rgba(122, 28, 56, 0.06);
+  font-weight: 600;
+}
+
+.cal-step-item__icon {
+  color: var(--vf-burgundy);
+  display: inline-flex;
+  align-items: center;
+}
+
+.cal-step-item__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-step-item__status {
+  font-size: 0.72rem;
+  text-transform: capitalize;
+  color: var(--vf-muted-text);
+}
+
+.cal-placeholder-card {
+  text-align: center;
+  max-width: 540px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.cal-placeholder-card__icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: rgba(122, 28, 56, 0.09);
+  color: var(--vf-burgundy);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Footer actions */
+.cal-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 22px;
+  border-radius: 9999px;
+  border: 1px solid var(--vf-border);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--vf-charcoal);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cal-btn--primary {
+  background: var(--vf-burgundy);
+  border-color: var(--vf-burgundy);
+  color: #ffffff;
+}
+
+.cal-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cal-error-card {
+  text-align: center;
+  max-width: 480px;
+  margin: 24px auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+@media (max-width: 860px) {
+  .cal-card--two-col {
+    grid-template-columns: 1fr;
+  }
+
+  .cal-steps-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cal-camera-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #1f1b1d;
+  border: 1px solid var(--vf-border);
+}
+
+.cal-camera-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  display: block;
+}
+
+.cal-camera-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(248, 244, 241, 0.92);
+  color: var(--vf-muted-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+}
+
+.cal-camera-badge-overlay {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 9999px;
+  background: rgba(122, 28, 56, 0.9);
+  color: #ffffff;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.cal-camera-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cal-status-dot--active {
+  background: #15803d;
+}
+
+.cal-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.cal-capture-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--vf-burgundy);
+}
+
+.cal-feedback-box--success {
+  background: rgba(24, 121, 78, 0.09);
+  border-color: rgba(24, 121, 78, 0.28);
+  color: #155d3c;
+}
+
+.cal-feedback-box--error {
+  background: rgba(180, 35, 58, 0.09);
+  border-color: rgba(180, 35, 58, 0.25);
+  color: #8c192c;
+}
+
+.cal-step-item--completed {
+  border-color: rgba(24, 121, 78, 0.3);
+  background: rgba(24, 121, 78, 0.06);
+}
+
+.cal-step-item--completed .cal-step-item__icon {
+  color: #155d3c;
+}
+
+.cal-step-item__btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.cal-step-item__btn:disabled {
+  cursor: default;
+}
+
+.cal-reps-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(248, 244, 241, 0.85);
+  border: 1px solid var(--vf-border);
+}
+
+.cal-reps-label,
+.cal-live-angle {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--vf-charcoal);
+}
+
+.cal-reps-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cal-rep-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--vf-border);
+  background: #ffffff;
+  color: var(--vf-muted-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cal-rep-dot--done {
+  background: var(--vf-burgundy);
+  border-color: var(--vf-burgundy);
+  color: #ffffff;
+}
+
+.cal-summary-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cal-summary-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(248, 244, 241, 0.85);
+  border: 1px solid var(--vf-border);
+}
+
+.cal-summary-action {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--vf-muted-text);
+}
+
+.cal-summary-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cal-step-pill--muted {
+  background: rgba(44, 45, 52, 0.08);
+  color: var(--vf-muted-text);
+}

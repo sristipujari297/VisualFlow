@@ -161,6 +161,12 @@ export class HeadTracker {
     return true;
   }
 
+  setNeutralAngles(angles: HeadAngles): void {
+    this.neutralOffset = { ...angles };
+    this.detector.reset();
+    this.detector.setNeutralCalibrated(true);
+  }
+
   resetNeutral(): void {
     this.neutralOffset = { ...ZERO_ANGLES };
     this.detector.reset();

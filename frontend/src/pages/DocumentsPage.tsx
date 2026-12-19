@@ -31,7 +31,13 @@ function isSupportedDocument(file: File): boolean {
   return ACCEPTED_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
-export default function DocumentsPage() {
+interface DocumentsPageProps {
+  onViewerOpenChange?: (isOpen: boolean) => void;
+}
+
+export default function DocumentsPage({
+  onViewerOpenChange,
+}: DocumentsPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -43,10 +49,15 @@ export default function DocumentsPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    onViewerOpenChange?.(isViewerOpen);
+  }, [isViewerOpen, onViewerOpenChange]);
+
+  useEffect(() => {
     return () => {
+      onViewerOpenChange?.(false);
       abortControllerRef.current?.abort();
     };
-  }, []);
+  }, [onViewerOpenChange]);
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;

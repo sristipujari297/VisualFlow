@@ -1,10 +1,12 @@
 
+import { useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import SetupPage from './pages/SetupPage';
+import CalibrationPage from './pages/CalibrationPage';
 import AuthCallbackPage from './pages/AuthCallbackPage';
 
 import ProtectedRoute from './components/ProtectedRoute';
@@ -16,6 +18,8 @@ import HeadTrackingTestPage from './pages/HeadTrackingTestPage';
 import './dashboard.css';
 
 export function App() {
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
@@ -29,6 +33,15 @@ export function App() {
         element={
           <ProtectedRoute>
             <SetupPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/calibration"
+        element={
+          <ProtectedRoute>
+            <CalibrationPage />
           </ProtectedRoute>
         }
       />
@@ -55,8 +68,11 @@ export function App() {
         element={
           <ProtectedRoute>
             <div className="app-shell">
-              <Sidebar />
-              <DocumentsPage />
+              <Sidebar
+                collapsed={isSidebarCollapsed}
+                onToggleCollapse={() => setIsSidebarCollapsed((c) => !c)}
+              />
+              <DocumentsPage onViewerOpenChange={setIsSidebarCollapsed} />
             </div>
           </ProtectedRoute>
         }

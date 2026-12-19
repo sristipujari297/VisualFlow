@@ -21,10 +21,21 @@ export interface HeadThresholds {
   rollThreshold: number;
 }
 
+export interface PerGestureThresholds {
+  turnLeft?: number;
+  turnRight?: number;
+  lookUp?: number;
+  lookDown?: number;
+  tiltLeft?: number;
+  tiltRight?: number;
+}
+
 export interface GestureRecognitionConfig extends HeadThresholds {
   neutralDeadZone: number;
   holdDurationMs: number;
   cooldownMs: number;
+  perGestureThresholds?: PerGestureThresholds;
+  enabledGestures?: Partial<Record<IntentionalHeadMovement, boolean>>;
 }
 
 export type GestureState =

@@ -146,9 +146,7 @@ export const SetupPage: React.FC = () => {
         nextCalibrationCompleted
       );
       setProfile(updated);
-      setSuccessMessage(
-        'Preferences saved! Calibration will be available in the next step.'
-      );
+      navigate('/calibration');
     } catch (err) {
       const message =
         err instanceof Error && err.message

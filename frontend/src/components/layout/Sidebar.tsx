@@ -1,5 +1,11 @@
 import { Link, useLocation } from 'react-router-dom'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import type { ReactNode } from 'react'
+
+interface SidebarProps {
+  collapsed?: boolean
+  onToggleCollapse?: () => void
+}
 
 interface NavItem {
   id: string
@@ -105,7 +111,8 @@ const utilityNavItems: NavItem[] = [
 
 function renderNavItem(
   { id, label, icon, to, disabled }: NavItem,
-  pathname: string
+  pathname: string,
+  collapsed: boolean
 ) {
   if (to) {
     const isActive = pathname === to
@@ -114,10 +121,12 @@ function renderNavItem(
         className={`nav-item ${isActive ? 'nav-item--active' : ''}`}
         to={to}
         key={id}
+        title={collapsed ? label : undefined}
+        aria-label={collapsed ? label : undefined}
         aria-current={isActive ? 'page' : undefined}
       >
         <span className="nav-item__icon">{icon}</span>
-        <span>{label}</span>
+        <span className="nav-item__label">{label}</span>
       </Link>
     )
   }
@@ -129,34 +138,61 @@ function renderNavItem(
       key={id}
       disabled={disabled}
       title={`${label} is not wired up yet`}
+      aria-label={collapsed ? label : undefined}
     >
       <span className="nav-item__icon">{icon}</span>
-      <span>{label}</span>
+      <span className="nav-item__label">{label}</span>
     </button>
   )
 }
 
-export default function Sidebar() {
+export default function Sidebar({
+  collapsed = false,
+  onToggleCollapse,
+}: SidebarProps) {
   const { pathname } = useLocation()
 
   return (
-    <aside className="sidebar">
-      <Link className="brand" to="/dashboard">
-        <span className="brand__icon">
-          <PlayOutlineIcon />
-        </span>
-        <span className="brand__text">VisualFlow</span>
-      </Link>
+    <aside className={`sidebar ${collapsed ? 'sidebar--collapsed' : ''}`}>
+      <div className="sidebar-top">
+        <Link
+          className="brand"
+          to="/dashboard"
+          title={collapsed ? 'VisualFlow' : undefined}
+          aria-label="VisualFlow"
+        >
+          <span className="brand__icon">
+            <PlayOutlineIcon />
+          </span>
+          <span className="brand__text">VisualFlow</span>
+        </Link>
+
+        {onToggleCollapse && (
+          <button
+            type="button"
+            className="sidebar-toggle"
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={16} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={16} aria-hidden="true" />
+            )}
+          </button>
+        )}
+      </div>
 
       <nav className="sidebar-nav" aria-label="Dashboard navigation">
         <div className="sidebar-nav__group">
-          {primaryNavItems.map((item) => renderNavItem(item, pathname))}
+          {primaryNavItems.map((item) => renderNavItem(item, pathname, collapsed))}
         </div>
 
         <hr className="sidebar-divider" />
 
         <div className="sidebar-nav__group">
-          {utilityNavItems.map((item) => renderNavItem(item, pathname))}
+          {utilityNavItems.map((item) => renderNavItem(item, pathname, collapsed))}
         </div>
       </nav>
     </aside>

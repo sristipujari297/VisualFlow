@@ -54,6 +54,7 @@ export class HeadMovementDetector {
 
   updateConfig(partial: Partial<GestureRecognitionConfig>): void {
     this.config = { ...this.config, ...partial };
+    this.resetGestureState();
   }
 
   setNeutralCalibrated(calibrated: boolean): void {
@@ -105,14 +106,33 @@ export class HeadMovementDetector {
 
   detect(angles: HeadAngles): HeadMovement {
     const { yaw, pitch, roll } = angles;
-    const { yawThreshold, pitchThreshold, rollThreshold } = this.config;
+    const {
+      yawThreshold,
+      pitchThreshold,
+      rollThreshold,
+      perGestureThresholds,
+      enabledGestures,
+    } = this.config;
 
     const factor =
       this.candidateMovement !== null ? HYSTERESIS_FACTOR : 1;
 
-    const yawRatio = Math.abs(yaw) / (yawThreshold * factor);
-    const pitchRatio = Math.abs(pitch) / (pitchThreshold * factor);
-    const rollRatio = Math.abs(roll) / (rollThreshold * factor);
+    const activeYawThreshold =
+      yaw >= 0
+        ? perGestureThresholds?.turnRight ?? yawThreshold
+        : perGestureThresholds?.turnLeft ?? yawThreshold;
+    const activePitchThreshold =
+      pitch >= 0
+        ? perGestureThresholds?.lookUp ?? pitchThreshold
+        : perGestureThresholds?.lookDown ?? pitchThreshold;
+    const activeRollThreshold =
+      roll >= 0
+        ? perGestureThresholds?.tiltRight ?? rollThreshold
+        : perGestureThresholds?.tiltLeft ?? rollThreshold;
+
+    const yawRatio = Math.abs(yaw) / (activeYawThreshold * factor);
+    const pitchRatio = Math.abs(pitch) / (activePitchThreshold * factor);
+    const rollRatio = Math.abs(roll) / (activeRollThreshold * factor);
 
     const ratios = [
       { axis: 'yaw' as const, ratio: yawRatio, val: yaw },
@@ -132,13 +152,20 @@ export class HeadMovementDetector {
       return 'Neutral';
     }
 
+    let candidate: IntentionalHeadMovement;
     if (top.axis === 'yaw') {
-      return top.val > 0 ? 'Turn Right' : 'Turn Left';
+      candidate = top.val > 0 ? 'Turn Right' : 'Turn Left';
+    } else if (top.axis === 'pitch') {
+      candidate = top.val > 0 ? 'Look Up' : 'Look Down';
+    } else {
+      candidate = top.val > 0 ? 'Tilt Right' : 'Tilt Left';
     }
-    if (top.axis === 'pitch') {
-      return top.val > 0 ? 'Look Up' : 'Look Down';
+
+    if (enabledGestures && enabledGestures[candidate] === false) {
+      return 'Neutral';
     }
-    return top.val > 0 ? 'Tilt Right' : 'Tilt Left';
+
+    return candidate;
   }
 
   processFrame(
