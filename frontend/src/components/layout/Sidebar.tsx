@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
@@ -11,7 +12,7 @@ import {
   Crosshair,
   Settings,
   X,
-  LucideIcon,
+  type LucideIcon,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -40,9 +41,13 @@ const secondaryNavItems: NavItem[] = [
   { label: 'Settings', to: '/settings', icon: Settings },
 ];
 
-export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
+export const Sidebar: React.FC<SidebarProps> = ({
+  isOpen = false,
+  onClose,
+}) => {
   const renderNavItem = (item: NavItem) => {
     const Icon = item.icon;
+
     return (
       <NavLink
         key={item.to}
@@ -60,7 +65,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           <>
             <Icon
               className={`h-[19px] w-[19px] shrink-0 transition-colors ${
-                isActive ? 'text-white' : 'text-ink/80 group-hover:text-burgundy'
+                isActive
+                  ? 'text-white'
+                  : 'text-ink/80 group-hover:text-burgundy'
               }`}
               strokeWidth={1.75}
             />
@@ -88,7 +95,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        {/* Subtle decorative bottom wave matching reference */}
+        {/* Decorative bottom wave */}
         <svg
           className="pointer-events-none absolute bottom-0 left-0 w-full text-[#EAE2EE]"
           viewBox="0 0 240 120"
@@ -123,6 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
                   />
                 </svg>
               </span>
+
               <span className="font-serif text-[22px] font-semibold tracking-tight">
                 <span className="text-ink">Visual</span>
                 <span className="text-burgundy">Flow</span>
@@ -148,7 +156,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
 
           {/* Secondary Links */}
           <div className="mt-8 border-t border-line/60 pt-5">
-            <nav className="flex flex-col gap-1.5" aria-label="System Preferences">
+            <nav
+              className="flex flex-col gap-1.5"
+              aria-label="System Preferences"
+            >
               {secondaryNavItems.map(renderNavItem)}
             </nav>
           </div>
