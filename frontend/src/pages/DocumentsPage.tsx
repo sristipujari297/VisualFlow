@@ -8,7 +8,9 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import PdfViewer from '../components/documents/PdfViewer';
+import type { PdfViewerHandle } from '../components/documents/PdfViewer';
 import AccountDropdown from '../components/common/AccountDropdown';
+import { interactionEngine } from '../interaction/InteractionEngine';
 import { convertPptxToPdf } from '../services/documentConversionService';
 import './DocumentsPage.css';
 
@@ -40,10 +42,12 @@ export default function DocumentsPage({
   onViewerOpenChange,
 }: DocumentsPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const viewerRef = useRef<PdfViewerHandle>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [convertedPdfFile, setConvertedPdfFile] = useState<File | null>(null);
   const [isViewerOpen, setIsViewerOpen] = useState(false);
+  const [isViewerReady, setIsViewerReady] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
   const [conversionError, setConversionError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -120,6 +124,36 @@ export default function DocumentsPage({
   const isPdf = selectedFile?.name.toLowerCase().endsWith('.pdf') ?? false;
   const isPptx = selectedFile?.name.toLowerCase().endsWith('.pptx') ?? false;
 
+  useEffect(() => {
+    if (!isViewerOpen || !isViewerReady || (!isPdf && !isPptx)) {
+      return;
+    }
+
+    const activeModule = isPptx ? 'ppt' : 'pdf';
+    interactionEngine.setActiveModule(activeModule);
+
+    const unregister = interactionEngine.registerHandler(
+      activeModule,
+      (command) => {
+        const viewer = viewerRef.current;
+        if (!viewer) return;
+
+        if (command.module === 'pdf') {
+          if (command.action === 'next_page') viewer.nextPage();
+          else if (command.action === 'previous_page') viewer.previousPage();
+        } else if (command.module === 'ppt') {
+          if (command.action === 'next_slide') viewer.nextPage();
+          else if (command.action === 'previous_slide') viewer.previousPage();
+        }
+      }
+    );
+
+    return () => {
+      unregister();
+      interactionEngine.setActiveModule(null);
+    };
+  }, [isViewerOpen, isViewerReady, isPdf, isPptx]);
+
   const handleOpenDocument = async () => {
     if (!selectedFile || isConverting) return;
 
@@ -175,9 +209,14 @@ export default function DocumentsPage({
     if (isPdf) {
       return (
         <PdfViewer
+          ref={viewerRef}
           file={selectedFile}
           documentType="pdf"
-          onClose={() => setIsViewerOpen(false)}
+          onDocumentReadyChange={setIsViewerReady}
+          onClose={() => {
+            setIsViewerReady(false);
+            setIsViewerOpen(false);
+          }}
         />
       );
     }
@@ -185,10 +224,15 @@ export default function DocumentsPage({
     if (isPptx && convertedPdfFile) {
       return (
         <PdfViewer
+          ref={viewerRef}
           file={convertedPdfFile}
           documentType="ppt"
           displayName={selectedFile.name}
-          onClose={() => setIsViewerOpen(false)}
+          onDocumentReadyChange={setIsViewerReady}
+          onClose={() => {
+            setIsViewerReady(false);
+            setIsViewerOpen(false);
+          }}
         />
       );
     }
