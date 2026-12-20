@@ -8,6 +8,7 @@ import { historyItems, save, savesLocally, useSettings } from '../services/prefe
 import { speakText } from '../inputs/voice/TextToSpeech'
 import { assist } from '../services/assistant'
 import { recognizeCommand } from '../inputs/voice/CommandRecognizer'
+import './SearchPage.css'
 
 export default function SearchPage() {
   const prefs = useSettings()
@@ -45,77 +46,70 @@ export default function SearchPage() {
     }
   }
   const mic = useVoiceRecognition(input => search(input, 'voice'))
-  return <main className="vf-page">
-    <header className="dashboard-header" style={{ marginBottom: '1.5rem' }}>
-      <div className="dashboard-header__top">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div
-            style={{
-              width: '3.5rem',
-              height: '3.5rem',
-              borderRadius: '1.1rem',
-              background: 'linear-gradient(145deg, #FAF3F6 0%, #F3E5EC 100%)',
-              border: '1px solid rgba(255,255,255,0.9)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--burgundy)',
-              flexShrink: 0,
-            }}
-            aria-hidden="true"
-          >
-            <Search size={24} strokeWidth={1.75} />
+  return (
+    <main className="search-page" aria-labelledby="search-heading">
+      <header className="search-page__header">
+        <div className="search-page__title-group">
+          <div className="search-page__icon" aria-hidden="true">
+            <Search size={30} strokeWidth={1.75} />
           </div>
           <div>
-            <h1 className="dashboard-title">
-              Smart <span className="dashboard-title__accent">Search</span>
-            </h1>
-            <p className="dashboard-subtitle">
-              Choose a service or name one in your command. Searches open outside VisualFlow.
-            </p>
+            <h1 id="search-heading">Smart <span>Search</span></h1>
+            <p>Choose a service or name one in your command. Searches open outside VisualFlow.</p>
           </div>
         </div>
-        <div className="header-actions">
-          <AccountDropdown />
+        <AccountDropdown />
+      </header>
+
+      <section className="search-panel" aria-label="Search">
+        <form onSubmit={event => { event.preventDefault(); mic.stop(); search(text, 'manual') }}>
+          <label className="search-service">Search in
+            <select value={service} onChange={e => { setService(e.target.value as Service | ''); setIntent(null); setNotice('') }}>
+              <option value="">Auto · default {prefs.service}</option>
+              {services.map(s => <option key={s}>{s}</option>)}
+            </select>
+          </label>
+          <div className="search-page__controls">
+            <input type="search" aria-label="Search query" placeholder="Search Google for binary trees"
+              value={text} onChange={e => { setText(e.target.value); setIntent(null); setNotice(''); setHeard('') }} />
+            <button className="search-page__primary">Search</button>
+            <button type="button" aria-pressed={mic.listening} onClick={mic.listening ? mic.stop : mic.start}>
+              {mic.listening ? 'Listening · Stop' : 'Speak search'}
+            </button>
+          </div>
+        </form>
+
+        {prefs.transcript && heard && <p className="search-page__detail">Heard “{heard}”</p>}
+        {intent && <p className="search-page__detail"><strong>{intent.service}</strong> · {intent.filter === 'from' && 'From '}{intent.query}</p>}
+        <p className="search-page__notice" role="status">{mic.message || notice}</p>
+        {intent && <div className="search-page__results">
+          {intent.service === 'Google Photos' && <button onClick={async () => setNotice(await copyPhotoQuery(intent.query))}>Copy Query</button>}
+          <a className="search-page__primary" href={searchUrl(intent)} target="_blank" rel="noopener noreferrer">
+            {intent.service === 'Google Photos' ? 'Open Google Photos' : 'Open Results'} ↗</a>
+        </div>}
+
+        <div className="search-page__examples">
+          <h2>Try a command</h2>
+          {['Find videos about React','Find unread emails','Find PDFs in Drive','Find photos of beaches'].map(example =>
+          <button key={example} onClick={() => { setHeard(''); setText(example); setIntent(null); setNotice('') }}>{example}</button>)}
         </div>
-      </div>
-    </header>
-    <section>
-      <form onSubmit={event => { event.preventDefault(); mic.stop(); search(text, 'manual') }}>
-        <label>Search in <select value={service} onChange={e => { setService(e.target.value as Service | ''); setIntent(null); setNotice('') }}>
-          <option value="">Auto · default {prefs.service}</option>
-          {services.map(s => <option key={s}>{s}</option>)}
-        </select></label>
-        <input type="search" aria-label="Search query" placeholder="Search Google for binary trees"
-          value={text} onChange={e => { setText(e.target.value); setIntent(null); setNotice(''); setHeard('') }} />
-        <button className="primary">Search</button>
-        <button type="button" aria-pressed={mic.listening} onClick={mic.listening ? mic.stop : mic.start}>
-          {mic.listening ? 'Listening · Stop' : 'Speak search'}</button>
-      </form>
-      {prefs.transcript && heard && <p>Heard “{heard}”</p>}
-      {intent && <p><strong>{intent.service}</strong> · {intent.filter === 'from' && 'From '}{intent.query}</p>}
-      <p role="status">{mic.message || notice}</p>
-      {intent && <>
-        {intent.service === 'Google Photos' && <button onClick={async () => setNotice(await copyPhotoQuery(intent.query))}>Copy Query</button>}
-        <a className="primary" href={searchUrl(intent)} target="_blank" rel="noopener noreferrer">
-          {intent.service === 'Google Photos' ? 'Open Google Photos' : 'Open Results'} ↗</a>
-      </>}
-      <h2>Try a command</h2>
-      {['Find videos about React','Find unread emails','Find PDFs in Drive','Find photos of beaches'].map(example =>
-        <button key={example} onClick={() => { setHeard(''); setText(example); setIntent(null); setNotice('') }}>{example}</button>)}
-    </section>
-    <section>
-      <label><input type="checkbox" checked={prefs.history} onChange={e => save({ history: e.target.checked })} />
-        Save up to eight recent searches on this device</label>
-      {!savesLocally() && <p>Local storage unavailable. Changes may not persist.</p>}
-      {prefs.history && <>
-        <button onClick={() => save({}, [])}>Clear history</button>
-        {recent.map((item, i) => <div key={i}>
-          <button onClick={() => { setHeard(''); setText(item.text); setService(item.service); setIntent(null); setNotice('') }}>
-            {item.service} · {item.text}</button>
-          <button onClick={() => save({}, recent.filter((_, index) => index !== i))}>Remove</button>
-        </div>)}
-      </>}
-    </section>
-  </main>
+      </section>
+
+      <section className="search-panel search-page__history" aria-label="Search history">
+        <label className="search-page__history-toggle">
+          <input type="checkbox" checked={prefs.history} onChange={e => save({ history: e.target.checked })} />
+          Save up to eight recent searches on this device
+        </label>
+        {!savesLocally() && <p className="search-page__detail">Local storage unavailable. Changes may not persist.</p>}
+        {prefs.history && <>
+          <div className="search-page__history-heading"><h2>Recent searches</h2><button onClick={() => save({}, [])}>Clear history</button></div>
+          {recent.map((item, i) => <div className="search-page__history-item" key={i}>
+            <button onClick={() => { setHeard(''); setText(item.text); setService(item.service); setIntent(null); setNotice('') }}>
+              {item.service} · {item.text}</button>
+            <button onClick={() => save({}, recent.filter((_, index) => index !== i))}>Remove</button>
+          </div>)}
+        </>}
+      </section>
+    </main>
+  )
 }

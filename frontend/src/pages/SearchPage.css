@@ -1,0 +1,291 @@
+.search-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+  padding: 1.25rem 1rem 1.5rem;
+  color: var(--ink-primary, #262023);
+}
+
+.search-page__header,
+.search-page__title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.search-page__header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 0.25rem;
+}
+
+.search-page__title-group {
+  align-items: center;
+  min-width: 0;
+}
+
+.search-page__icon {
+  display: flex;
+  width: 4rem;
+  height: 4rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 20px;
+  background: linear-gradient(135deg, #faf3f6 0%, #f3e5ec 100%);
+  color: var(--burgundy, #7a1c36);
+  box-shadow: var(--shadow-soft, 0 8px 22px rgba(54, 34, 38, 0.055));
+}
+
+.search-page__header h1 {
+  margin: 0;
+  color: var(--ink-primary, #262023);
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: clamp(2.1rem, 3vw, 2.625rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.search-page__header h1 span {
+  color: var(--burgundy, #7a1c36);
+  font-style: italic;
+}
+
+.search-page__header p {
+  max-width: 40rem;
+  margin: 0.35rem 0 0;
+  color: var(--ink-secondary, #5e5457);
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.search-panel {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: var(--shadow-soft, 0 8px 22px rgba(54, 34, 38, 0.055));
+}
+
+.search-panel form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1rem;
+}
+
+.search-service {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--ink-primary, #262023);
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.search-page input[type='search'],
+.search-page select {
+  min-width: 0;
+  padding: 0.55rem 0.875rem;
+  border: 1px solid rgba(120, 96, 88, 0.2);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink-primary, #262023);
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+.search-page select {
+  flex: 1;
+  max-width: 30rem;
+}
+
+.search-page input[type='search']:focus,
+.search-page select:focus {
+  border-color: var(--burgundy, #7a1c36);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(122, 28, 54, 0.16);
+}
+
+.search-page__controls,
+.search-page__results,
+.search-page__history-heading,
+.search-page__history-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.search-page__controls input[type='search'] {
+  flex: 1 1 18rem;
+  font-size: 0.9rem;
+}
+
+.search-page button,
+.search-page__primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.55rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 14px;
+  background: #faf9fc;
+  color: var(--ink-primary, #262023);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(54, 34, 38, 0.055);
+  transition: background-color 150ms ease, border-color 150ms ease,
+    box-shadow 150ms ease, transform 150ms ease, color 150ms ease;
+}
+
+.search-page button:hover,
+.search-page__primary:hover {
+  transform: translateY(-1px);
+  border-color: rgba(214, 170, 188, 0.6);
+  background: #fff;
+  color: var(--burgundy, #7a1c36);
+  box-shadow: 0 8px 20px rgba(54, 34, 38, 0.1);
+}
+
+.search-page .search-page__primary {
+  border-color: var(--burgundy, #7a1c36);
+  background: var(--burgundy, #7a1c36);
+  color: #fff;
+  box-shadow: 0 5px 14px rgba(122, 28, 54, 0.16);
+}
+
+.search-page .search-page__primary:hover {
+  border-color: var(--burgundy-deep, #66152b);
+  background: var(--burgundy-deep, #66152b);
+  color: #fff;
+}
+
+.search-page button[aria-pressed='true'] {
+  border-color: rgba(214, 170, 188, 0.6);
+  background: rgba(244, 214, 221, 0.55);
+  color: var(--burgundy, #7a1c36);
+}
+
+.search-page button:focus-visible,
+.search-page a:focus-visible,
+.search-page input:focus-visible,
+.search-page select:focus-visible {
+  outline: 2px solid rgba(122, 28, 54, 0.5);
+  outline-offset: 2px;
+}
+
+.search-page__detail,
+.search-page__notice {
+  margin: 0.85rem 0 0;
+  color: var(--ink-secondary, #5e5457);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.search-page__notice {
+  min-height: 1.3em;
+}
+
+.search-page__notice:not(:empty) {
+  padding: 0.65rem 0.85rem;
+  border: 1px solid rgba(120, 96, 88, 0.12);
+  border-radius: 14px;
+  background: #faf7f9;
+}
+
+.search-page__results {
+  margin-top: 0.8rem;
+}
+
+.search-page__examples {
+  margin-top: 1.35rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid rgba(120, 96, 88, 0.14);
+}
+
+.search-page__examples h2,
+.search-page__history-heading h2 {
+  margin: 0;
+  color: var(--ink-primary, #262023);
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.search-page__examples > button {
+  margin: 0.75rem 0.55rem 0 0;
+}
+
+.search-page__history-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--ink-primary, #262023);
+  font-size: 0.84rem;
+}
+
+.search-page__history-toggle input {
+  accent-color: var(--burgundy, #7a1c36);
+}
+
+.search-page__history-heading {
+  justify-content: space-between;
+  margin-top: 1rem;
+}
+
+.search-page__history-item {
+  justify-content: space-between;
+  margin-top: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid rgba(120, 96, 88, 0.12);
+  border-radius: 18px;
+  background: #faf9fc;
+}
+
+.search-page__history-item > button:first-child {
+  margin-right: auto;
+  text-align: left;
+}
+
+@media (min-width: 40rem) {
+  .search-page {
+    padding: 1.5rem 1.75rem 2rem;
+  }
+
+  .search-panel {
+    padding: 1.5rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .search-page {
+    padding-inline: 2.25rem;
+  }
+}
+
+@media (max-width: 56rem) {
+  .search-service {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .search-page select {
+    width: 100%;
+  }
+
+  .search-page__controls > button,
+  .search-page__controls input[type='search'] {
+    width: 100%;
+  }
+}
