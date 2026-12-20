@@ -8,7 +8,6 @@ import {
   Globe,
   Mail,
   Image,
-  Hand,
   Crosshair,
   Settings,
   Square,
@@ -78,12 +77,6 @@ const primaryNavItems: NavItem[] = [
 ]
 
 const utilityNavItems: NavItem[] = [
-  {
-    id: 'gesture-lab',
-    label: 'Gesture Lab',
-    icon: <Hand />,
-    to: '/gesture-lab',
-  },
   {
     id: 'calibration',
     label: 'Calibration',

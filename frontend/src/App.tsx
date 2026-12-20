@@ -29,7 +29,6 @@ import SettingsPage from './pages/SettingsPage';
 
 // Sristi's web and gesture integration
 import { WebPage } from './modules/web/WebPage';
-import { GestureIndicator } from './components/tracking/GestureIndicator';
 import { FloatingControlPanel } from './components/controls/FloatingControlPanel';
 
 // Arya's voice integration
@@ -184,7 +183,7 @@ export function App() {
         element={<FloatingControlPanel />}
       />
 
-      {/* Sristi's Web Navigator and Gesture Lab */}
+      {/* Sristi's Web Navigator */}
 
       <Route
         element={
@@ -194,11 +193,6 @@ export function App() {
         }
       >
         <Route path="/web" element={<WebPage />} />
-
-        <Route
-          path="/gesture-lab"
-          element={<GestureIndicator />}
-        />
       </Route>
 
       {/* Fallback for invalid URLs */}
