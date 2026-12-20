@@ -390,7 +390,8 @@ export default function Dashboard() {
           {modules.map(({ id, name, description, tone, icon }) => {
             const isDocuments = id === 'documents'
             const isMedia = id === 'media'
-            const isEnabled = isDocuments || isMedia
+            const isWeb = id === 'web'
+            const isEnabled = isDocuments || isMedia || isWeb
 
             return (
               <button
@@ -402,7 +403,9 @@ export default function Dashboard() {
                     ? () => navigate('/documents')
                     : isMedia
                       ? () => { window.location.hash = 'media' }
-                      : undefined
+                      : isWeb
+                        ? () => navigate('/web')
+                        : undefined
                 }
                 aria-disabled={isEnabled ? undefined : true}
                 title={
@@ -410,6 +413,8 @@ export default function Dashboard() {
                     ? 'Open Documents'
                     : isMedia
                       ? 'Open Media'
+                      : isWeb
+                        ? 'Open Web Navigator'
                       : `${name} module is not wired up yet`
                 }
               >
