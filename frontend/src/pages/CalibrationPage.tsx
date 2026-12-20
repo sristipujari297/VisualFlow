@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Hand, Mic, User } from 'lucide-react';
 import LoadingScreen from '../components/LoadingScreen';
 import { HandCalibrationSection } from '../components/calibration/HandCalibrationSection';
@@ -7,15 +7,18 @@ import { HeadCalibrationSection } from '../components/calibration/HeadCalibratio
 import type { SaveStatus } from '../components/calibration/HeadCalibrationSection';
 import { VoiceCalibrationSection } from '../components/calibration/VoiceCalibrationSection';
 import { useAuth } from '../contexts/AuthContext';
+import type { HandCalibrationSession } from '../inputs/hand/HandCalibration';
 import type { HeadCalibrationSession } from '../inputs/head/HeadCalibration';
 import {
   deleteCalibrationRecord,
   getCalibrationRecord,
+  HAND_CALIBRATION_SCHEMA_VERSION,
   HEAD_CALIBRATION_SCHEMA_VERSION,
   upsertCalibrationRecord,
+  validateHandCalibrationRecord,
   validateHeadCalibrationRecord,
 } from '../services/calibrationService';
-import { getUserProfile } from '../services/profileService';
+import { getUserProfile, markCalibrationCompleted } from '../services/profileService';
 import type { UserProfile } from '../services/profileService';
 import './CalibrationPage.css';
 
@@ -29,6 +32,7 @@ interface MethodTab {
 
 export const CalibrationPage: React.FC = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -38,8 +42,16 @@ export const CalibrationPage: React.FC = () => {
   const [restoredHeadSession, setRestoredHeadSession] =
     useState<HeadCalibrationSession | null>(null);
   const [restoredHeadCompleted, setRestoredHeadCompleted] = useState(false);
+  const [handSession, setHandSession] = useState<HandCalibrationSession | null>(
+    null
+  );
+  const [restoredHandCompleted, setRestoredHandCompleted] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [handSaveStatus, setHandSaveStatus] = useState<SaveStatus>('idle');
+  const [handSaveError, setHandSaveError] = useState<string | null>(null);
+  const [isCompleting, setIsCompleting] = useState(false);
+  const [completionError, setCompletionError] = useState<string | null>(null);
 
   const isSavingRef = useRef(false);
   const pendingSaveRef = useRef<{
@@ -50,6 +62,18 @@ export const CalibrationPage: React.FC = () => {
   const lastAttemptedSaveRef = useRef<{
     userId: string;
     session: HeadCalibrationSession;
+    isCompleted: boolean;
+  } | null>(null);
+
+  const isSavingHandRef = useRef(false);
+  const pendingHandSaveRef = useRef<{
+    userId: string;
+    session: HandCalibrationSession;
+    isCompleted: boolean;
+  } | null>(null);
+  const lastAttemptedHandSaveRef = useRef<{
+    userId: string;
+    session: HandCalibrationSession;
     isCompleted: boolean;
   } | null>(null);
 
@@ -73,9 +97,10 @@ export const CalibrationPage: React.FC = () => {
       setLoading(true);
       setErrorMessage(null);
       try {
-        const [data, headRecord] = await Promise.all([
+        const [data, headRecord, handRecord] = await Promise.all([
           getUserProfile(currentUserId),
           getCalibrationRecord<HeadCalibrationSession>(currentUserId, 'head'),
+          getCalibrationRecord<HandCalibrationSession>(currentUserId, 'hand'),
         ]);
         if (!isMounted) return;
 
@@ -91,6 +116,20 @@ export const CalibrationPage: React.FC = () => {
         } else {
           setRestoredHeadSession(null);
           setRestoredHeadCompleted(false);
+        }
+
+        if (handRecord) {
+          const validatedHand = validateHandCalibrationRecord(handRecord);
+          if (!validatedHand.ok) {
+            setErrorMessage(validatedHand.reason);
+            setProfile(data);
+            return;
+          }
+          setHandSession(validatedHand.session);
+          setRestoredHandCompleted(handRecord.status === 'completed');
+        } else {
+          setHandSession(null);
+          setRestoredHandCompleted(false);
         }
 
         setProfile(data);
@@ -180,6 +219,8 @@ export const CalibrationPage: React.FC = () => {
   const handleSaveHeadSession = useCallback(
     (session: HeadCalibrationSession, isCompleted: boolean) => {
       if (!user) return;
+      setRestoredHeadSession(session);
+      setRestoredHeadCompleted(isCompleted);
       const payload = { userId: user.id, session, isCompleted };
       lastAttemptedSaveRef.current = payload;
       pendingSaveRef.current = payload;
@@ -193,6 +234,60 @@ export const CalibrationPage: React.FC = () => {
     pendingSaveRef.current = lastAttemptedSaveRef.current;
     void flushSaveQueue();
   }, [flushSaveQueue]);
+
+  const flushHandSaveQueue = useCallback(async () => {
+    if (isSavingHandRef.current) return;
+    const next = pendingHandSaveRef.current;
+    if (!next) return;
+
+    pendingHandSaveRef.current = null;
+    isSavingHandRef.current = true;
+    setHandSaveStatus('saving');
+    setHandSaveError(null);
+
+    try {
+      await upsertCalibrationRecord({
+        userId: next.userId,
+        interactionType: 'hand',
+        status: next.isCompleted ? 'completed' : 'in_progress',
+        calibrationData: next.session,
+        schemaVersion: HAND_CALIBRATION_SCHEMA_VERSION,
+        calibratedAt: next.isCompleted ? new Date().toISOString() : null,
+      });
+      setHandSaveStatus('saved');
+    } catch (err) {
+      setHandSaveStatus('error');
+      setHandSaveError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to save progress.'
+      );
+    } finally {
+      isSavingHandRef.current = false;
+      if (pendingHandSaveRef.current) {
+        void flushHandSaveQueue();
+      }
+    }
+  }, []);
+
+  const handleSaveHandSession = useCallback(
+    (session: HandCalibrationSession, isCompleted: boolean) => {
+      if (!user) return;
+      setHandSession(session);
+      setRestoredHandCompleted(isCompleted);
+      const payload = { userId: user.id, session, isCompleted };
+      lastAttemptedHandSaveRef.current = payload;
+      pendingHandSaveRef.current = payload;
+      void flushHandSaveQueue();
+    },
+    [user, flushHandSaveQueue]
+  );
+
+  const handleRetryHandSave = useCallback(() => {
+    if (!lastAttemptedHandSaveRef.current) return;
+    pendingHandSaveRef.current = lastAttemptedHandSaveRef.current;
+    void flushHandSaveQueue();
+  }, [flushHandSaveQueue]);
 
   const handleResetCorruptedCalibration = async () => {
     if (!user) return;
@@ -239,6 +334,40 @@ export const CalibrationPage: React.FC = () => {
     }
     return tabs;
   }, [profile]);
+
+  const pendingMethods: string[] = [];
+  if (profile?.head_tracking_enabled && !restoredHeadCompleted) {
+    pendingMethods.push('Head Movements');
+  }
+  if (profile?.hand_tracking_enabled && !restoredHandCompleted) {
+    pendingMethods.push('Hand Gestures');
+  }
+
+  const hasAnyMethod = enabledTabs.length > 0;
+  const hasSaveError =
+    (profile?.head_tracking_enabled && saveStatus === 'error') ||
+    (profile?.hand_tracking_enabled && handSaveStatus === 'error');
+  const isOnboardingReady =
+    hasAnyMethod && pendingMethods.length === 0 && !hasSaveError;
+
+  const handleCompleteOnboarding = async () => {
+    if (!user || !isOnboardingReady || isCompleting) return;
+    setCompletionError(null);
+    setIsCompleting(true);
+
+    try {
+      await Promise.all([flushSaveQueue(), flushHandSaveQueue()]);
+      await markCalibrationCompleted(user.id, true);
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      setCompletionError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to complete onboarding. Please try again.'
+      );
+      setIsCompleting(false);
+    }
+  };
 
   if (loading) {
     return <LoadingScreen message="Loading your calibration setup..." />;
@@ -357,10 +486,31 @@ export const CalibrationPage: React.FC = () => {
               />
             )}
             {activeTab === 'hand' && profile?.hand_tracking_enabled && (
-              <HandCalibrationSection />
+              <HandCalibrationSection
+                initialSession={handSession}
+                initialCompleted={restoredHandCompleted}
+                onSessionChange={setHandSession}
+                onSaveSession={handleSaveHandSession}
+                saveStatus={handSaveStatus}
+                saveError={handSaveError}
+                onRetrySave={handleRetryHandSave}
+                onProgressChange={setOverallProgress}
+              />
             )}
             {activeTab === 'voice' && profile?.voice_control_enabled && (
               <VoiceCalibrationSection />
+            )}
+
+            {completionError && (
+              <div className="cal-feedback-box cal-feedback-box--error" role="alert">
+                {completionError}
+              </div>
+            )}
+
+            {!isOnboardingReady && pendingMethods.length > 0 && (
+              <p className="cal-gesture-instructions" style={{ textAlign: 'right', marginBottom: 0 }}>
+                Complete calibration for: <strong>{pendingMethods.join(', ')}</strong>
+              </p>
             )}
 
             <div className="cal-footer-actions">
@@ -371,11 +521,13 @@ export const CalibrationPage: React.FC = () => {
 
               <button
                 type="button"
-                disabled
+                disabled={!isOnboardingReady || isCompleting}
+                onClick={handleCompleteOnboarding}
                 className="cal-btn cal-btn--primary"
-                title="Complete calibration before continuing"
               >
-                <span>Continue</span>
+                <span>
+                  {isCompleting ? 'Completing...' : 'Continue to Dashboard'}
+                </span>
                 <ArrowRight size={15} aria-hidden="true" />
               </button>
             </div>

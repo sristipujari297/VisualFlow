@@ -1,0 +1,157 @@
+.vf-account-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.vf-account-menu .vf-account-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: #262023;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 0.88rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  max-width: 15rem;
+  box-shadow: none;
+  transition: background-color 150ms ease;
+}
+
+.vf-account-menu .vf-account-trigger:hover {
+  background: rgba(44, 45, 52, 0.06);
+}
+
+.vf-account-menu .vf-account-trigger:focus-visible {
+  outline: 2px solid #7a1c36;
+  outline-offset: 2px;
+}
+
+.vf-account-menu .vf-account-avatar-img {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  object-fit: cover;
+  flex-shrink: 0;
+  display: block;
+}
+
+.vf-account-menu .vf-account-avatar-initials {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  background: #7a1c36;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vf-account-menu .vf-account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vf-account-menu .vf-account-chevron {
+  width: 1rem;
+  height: 1rem;
+  color: #5e5457;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vf-account-menu .vf-account-chevron svg {
+  width: 100%;
+  height: 100%;
+}
+
+.vf-account-menu .vf-account-dropdown {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: 15.5rem;
+  max-width: calc(100vw - 2rem);
+  background: #ffffff;
+  border: 1px solid rgba(120, 96, 88, 0.16);
+  border-radius: 0.9rem;
+  box-shadow: 0 16px 36px rgba(45, 28, 32, 0.14);
+  padding: 0.5rem;
+  z-index: 50;
+}
+
+.vf-account-menu .vf-account-dropdown__header {
+  padding: 0.5rem 0.65rem;
+}
+
+.vf-account-menu .vf-account-dropdown__name {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #262023;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vf-account-menu .vf-account-dropdown__email {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  color: #7a6f72;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vf-account-menu .vf-account-dropdown__divider {
+  height: 1px;
+  margin: 0.35rem 0;
+  background: rgba(120, 96, 88, 0.14);
+}
+
+.vf-account-menu .vf-account-dropdown__error {
+  margin: 0.25rem 0.4rem 0.4rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 0.5rem;
+  background: rgba(180, 35, 58, 0.08);
+  color: #8c192c;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.vf-account-menu .vf-account-dropdown__signout {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: #7a1c36;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 150ms ease;
+}
+
+.vf-account-menu .vf-account-dropdown__signout:hover:not(:disabled) {
+  background: rgba(122, 28, 54, 0.08);
+}
+
+.vf-account-menu .vf-account-dropdown__signout:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

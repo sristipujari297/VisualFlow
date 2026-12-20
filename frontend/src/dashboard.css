@@ -936,23 +936,23 @@ body {
   }
 }
 
-/* Dashboard Account Dropdown */
-.dashboard .user-menu {
+/* Dashboard Account Dropdown (scoped to .app-shell so all dashboard pages share it) */
+.app-shell .user-menu {
   position: relative;
 }
 
-.dashboard .user-pill {
+.app-shell .user-pill {
   cursor: pointer;
   max-width: 14rem;
 }
 
-.dashboard .user-pill__name {
+.app-shell .user-pill__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.dashboard .user-pill__avatar-img {
+.app-shell .user-pill__avatar-img {
   width: 1.65rem;
   height: 1.65rem;
   border-radius: 9999px;
@@ -960,7 +960,7 @@ body {
   flex-shrink: 0;
 }
 
-.dashboard .user-pill__avatar--initials {
+.app-shell .user-pill__avatar--initials {
   width: 1.65rem;
   height: 1.65rem;
   border-radius: 9999px;
@@ -974,7 +974,7 @@ body {
   flex-shrink: 0;
 }
 
-.dashboard .user-dropdown {
+.app-shell .user-dropdown {
   position: absolute;
   top: calc(100% + 0.5rem);
   right: 0;
@@ -988,11 +988,11 @@ body {
   z-index: 40;
 }
 
-.dashboard .user-dropdown__header {
+.app-shell .user-dropdown__header {
   padding: 0.5rem 0.65rem;
 }
 
-.dashboard .user-dropdown__name {
+.app-shell .user-dropdown__name {
   margin: 0;
   font-size: 0.9rem;
   font-weight: 600;
@@ -1002,7 +1002,7 @@ body {
   white-space: nowrap;
 }
 
-.dashboard .user-dropdown__email {
+.app-shell .user-dropdown__email {
   margin: 0.15rem 0 0;
   font-size: 0.78rem;
   color: var(--ink-muted);
@@ -1011,13 +1011,13 @@ body {
   white-space: nowrap;
 }
 
-.dashboard .user-dropdown__divider {
+.app-shell .user-dropdown__divider {
   height: 1px;
   margin: 0.35rem 0;
   background: var(--border-subtle);
 }
 
-.dashboard .user-dropdown__error {
+.app-shell .user-dropdown__error {
   margin: 0.25rem 0.4rem 0.4rem;
   padding: 0.4rem 0.55rem;
   border-radius: 0.5rem;
@@ -1027,7 +1027,7 @@ body {
   line-height: 1.35;
 }
 
-.dashboard .user-dropdown__signout {
+.app-shell .user-dropdown__signout {
   width: 100%;
   display: flex;
   align-items: center;
@@ -1045,11 +1045,19 @@ body {
   transition: background-color 150ms ease;
 }
 
-.dashboard .user-dropdown__signout:hover:not(:disabled) {
+.app-shell .user-dropdown__signout:hover:not(:disabled) {
   background: rgba(122, 28, 54, 0.08);
 }
 
-.dashboard .user-dropdown__signout:disabled {
+.app-shell .user-dropdown__signout:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.dashboard .status-dot--done {
+  background: #16a34a;
+}
+
+.dashboard .status-chip__value--ready {
+  color: #155d3c;
 }

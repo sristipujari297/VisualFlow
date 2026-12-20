@@ -65,3 +65,24 @@ export async function updateUserPreferences(
 
     return data;
 }
+
+export async function markCalibrationCompleted(
+    userId: string,
+    completed = true
+): Promise<UserProfile> {
+    const { data, error } = await supabase
+        .from('profiles')
+        .update({
+            calibration_completed: completed,
+            updated_at: new Date().toISOString(),
+        })
+        .eq('id', userId)
+        .select('*')
+        .single();
+
+    if (error) {
+        throw error;
+    }
+
+    return data;
+}

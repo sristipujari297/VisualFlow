@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Search } from 'lucide-react'
+import AccountDropdown from '../components/common/AccountDropdown'
 import { services, recognizeSearch, type SearchIntent, type Service } from '../inputs/voice/IntentProcessor'
 import { useVoiceRecognition } from '../hooks/useVoiceRecognition'
 import { searchUrl, openSearch, copyPhotoQuery, photosGuidance } from '../services/search'
@@ -44,9 +46,40 @@ export default function SearchPage() {
   }
   const mic = useVoiceRecognition(input => search(input, 'voice'))
   return <main className="vf-page">
-    <a href="#overview">← Dashboard</a>
-    <h1>Smart Search</h1>
-    <p>Choose a service or name one in your command. Searches open outside VisualFlow.</p>
+    <header className="dashboard-header" style={{ marginBottom: '1.5rem' }}>
+      <div className="dashboard-header__top">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+          <div
+            style={{
+              width: '3.5rem',
+              height: '3.5rem',
+              borderRadius: '1.1rem',
+              background: 'linear-gradient(145deg, #FAF3F6 0%, #F3E5EC 100%)',
+              border: '1px solid rgba(255,255,255,0.9)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--burgundy)',
+              flexShrink: 0,
+            }}
+            aria-hidden="true"
+          >
+            <Search size={24} strokeWidth={1.75} />
+          </div>
+          <div>
+            <h1 className="dashboard-title">
+              Smart <span className="dashboard-title__accent">Search</span>
+            </h1>
+            <p className="dashboard-subtitle">
+              Choose a service or name one in your command. Searches open outside VisualFlow.
+            </p>
+          </div>
+        </div>
+        <div className="header-actions">
+          <AccountDropdown />
+        </div>
+      </div>
+    </header>
     <section>
       <form onSubmit={event => { event.preventDefault(); mic.stop(); search(text, 'manual') }}>
         <label>Search in <select value={service} onChange={e => { setService(e.target.value as Service | ''); setIntent(null); setNotice('') }}>

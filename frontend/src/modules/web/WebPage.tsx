@@ -1,12 +1,13 @@
 import React from 'react';
 import { Globe } from 'lucide-react';
+import AccountDropdown from '../../components/common/AccountDropdown';
 import { WebNavigator } from './components/WebNavigator';
 
 export const WebPage: React.FC = () => {
   return (
     <div className="pb-6">
       {/* 1. Page Header */}
-      <header className="mb-6 flex flex-col gap-4 lg:pr-44">
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4 sm:items-center">
           {/* Globe icon inside rounded pastel icon container */}
           <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[20px] border border-white/90 bg-gradient-to-br from-[#FAF3F6] to-[#F3E5EC] text-burgundy shadow-soft">
@@ -23,6 +24,7 @@ export const WebPage: React.FC = () => {
             </p>
           </div>
         </div>
+        <AccountDropdown />
       </header>
 
       {/* Main Web Navigator Dashboard Content */}

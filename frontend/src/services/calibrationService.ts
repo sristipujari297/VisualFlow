@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import type { HandCalibrationSession } from '../inputs/hand/HandCalibration';
 import { GESTURE_CALIBRATION_SPECS } from '../inputs/head/HeadCalibration';
 import type { HeadCalibrationSession } from '../inputs/head/HeadCalibration';
 
@@ -6,6 +7,7 @@ export type CalibrationInteractionType = 'head' | 'hand' | 'voice';
 export type CalibrationRecordStatus = 'in_progress' | 'completed';
 
 export const HEAD_CALIBRATION_SCHEMA_VERSION = 1;
+export const HAND_CALIBRATION_SCHEMA_VERSION = 1;
 
 export interface CalibrationRecord<T = Record<string, unknown>> {
   id: string;
@@ -147,6 +149,27 @@ export function validateHeadCalibrationRecord(
     return {
       ok: false,
       reason: 'Saved calibration data is malformed.',
+    };
+  }
+
+  return { ok: true, session: data };
+}
+
+export function validateHandCalibrationRecord(
+  record: CalibrationRecord<HandCalibrationSession>
+): { ok: true; session: HandCalibrationSession } | { ok: false; reason: string } {
+  if (record.schema_version !== HAND_CALIBRATION_SCHEMA_VERSION) {
+    return {
+      ok: false,
+      reason: `Unsupported hand calibration schema version (${record.schema_version}).`,
+    };
+  }
+
+  const data = record.calibration_data;
+  if (!data || typeof data !== 'object' || typeof data.gestures !== 'object') {
+    return {
+      ok: false,
+      reason: 'Saved hand calibration data is malformed.',
     };
   }
 

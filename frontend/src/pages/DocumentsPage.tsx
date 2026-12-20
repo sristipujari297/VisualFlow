@@ -8,6 +8,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import PdfViewer from '../components/documents/PdfViewer';
+import AccountDropdown from '../components/common/AccountDropdown';
 import { convertPptxToPdf } from '../services/documentConversionService';
 import './DocumentsPage.css';
 
@@ -219,13 +220,16 @@ export default function DocumentsPage({
 
   return (
     <main className="documents-page" aria-labelledby="documents-heading">
-      <header className="documents-header">
-        <h1 id="documents-heading" className="documents-header__title">
-          Documents
-        </h1>
-        <p className="documents-header__subtitle">
-          Read and present. Without lifting a finger.
-        </p>
+      <header className="documents-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+        <div>
+          <h1 id="documents-heading" className="documents-header__title">
+            Documents
+          </h1>
+          <p className="documents-header__subtitle">
+            Read and present. Without lifting a finger.
+          </p>
+        </div>
+        <AccountDropdown />
       </header>
 
       <div

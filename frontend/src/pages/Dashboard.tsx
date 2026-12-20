@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { LogOut } from 'lucide-react'
+import AccountDropdown from '../components/common/AccountDropdown'
 import CommandPreview from '../components/controls/CommandPreview'
 import { useAuth } from '../contexts/AuthContext'
+import { getCalibrationRecords } from '../services/calibrationService'
+import { getUserProfile } from '../services/profileService'
 
 import type { ReactNode } from 'react'
 
 interface StatusItem {
   id: string
   label: string
-  statusText: 'Not set up' | 'Not connected'
+  statusText: 'Not set up' | 'Set up done' | 'Not connected' | 'Checking...' | 'Unavailable'
+  isReady?: boolean
   icon: ReactNode
 }
 
@@ -78,14 +81,6 @@ function BellIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
       <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-    </svg>
-  )
-}
-
-function ChevronDownIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <polyline points="6 9 12 15 18 9" />
     </svg>
   )
 }
@@ -199,14 +194,21 @@ const modules: ModuleItem[] = [
   },
 ]
 
-function StatusChip({ label, statusText, icon }: StatusItem) {
+function StatusChip({ label, statusText, isReady, icon }: StatusItem) {
   return (
     <div className="status-chip">
       <span className="status-chip__icon">{icon}</span>
       <div className="status-chip__meta">
         <span className="status-chip__label">{label}</span>
-        <span className="status-chip__state">
-          <span className="status-dot" aria-hidden="true" />
+        <span
+          className={`status-chip__state ${
+            isReady ? 'status-chip__value--ready' : ''
+          }`}
+        >
+          <span
+            className={`status-dot ${isReady ? 'status-dot--done' : ''}`}
+            aria-hidden="true"
+          />
           {statusText}
         </span>
       </div>
@@ -214,22 +216,90 @@ function StatusChip({ label, statusText, icon }: StatusItem) {
   )
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return 'U'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-}
-
 export default function Dashboard() {
-  const { user, signOut } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
 
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [avatarError, setAvatarError] = useState(false)
-  const [isSigningOut, setIsSigningOut] = useState(false)
-  const [signOutError, setSignOutError] = useState<string | null>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
+  const [setupStatus, setSetupStatus] = useState<{
+    loading: boolean
+    error: boolean
+    headDone: boolean
+    handDone: boolean
+    voiceDone: boolean
+  }>({
+    loading: true,
+    error: false,
+    headDone: false,
+    handDone: false,
+    voiceDone: false,
+  })
+
+  useEffect(() => {
+    if (authLoading || !user) return
+    let isMounted = true
+
+    const loadStatuses = async () => {
+      setSetupStatus((prev) => ({ ...prev, loading: true, error: false }))
+      try {
+        const [profile, records] = await Promise.all([
+          getUserProfile(user.id),
+          getCalibrationRecords(user.id),
+        ])
+        if (!isMounted) return
+
+        const headRec = records.find((r) => r.interaction_type === 'head')
+        const handRec = records.find((r) => r.interaction_type === 'hand')
+
+        const headDone = Boolean(
+          profile.head_tracking_enabled && headRec?.status === 'completed'
+        )
+        const handDone = Boolean(
+          profile.hand_tracking_enabled && handRec?.status === 'completed'
+        )
+        const voiceDone = Boolean(profile.voice_control_enabled)
+
+        if (import.meta.env.DEV) {
+          console.debug('[Dashboard] Setup status resolved:', {
+            authLoading,
+            head_tracking_enabled: profile.head_tracking_enabled,
+            hand_tracking_enabled: profile.hand_tracking_enabled,
+            voice_control_enabled: profile.voice_control_enabled,
+            calibration_completed: profile.calibration_completed,
+            calibrationRecords: records.map((r) => ({
+              type: r.interaction_type,
+              status: r.status,
+            })),
+            calculated: { headDone, handDone, voiceDone },
+          })
+        }
+
+        setSetupStatus({
+          loading: false,
+          error: false,
+          headDone,
+          handDone,
+          voiceDone,
+        })
+      } catch (err) {
+        if (!isMounted) return
+        if (import.meta.env.DEV) {
+          console.error('[Dashboard] Failed to load setup status:', err)
+        }
+        setSetupStatus({
+          loading: false,
+          error: true,
+          headDone: false,
+          handDone: false,
+          voiceDone: false,
+        })
+      }
+    }
+
+    void loadStatuses()
+    return () => {
+      isMounted = false
+    }
+  }, [authLoading, user])
 
   const rawFullName =
     (user?.user_metadata?.full_name as string | undefined) ||
@@ -238,58 +308,6 @@ export default function Dashboard() {
     'User'
   const fullName = rawFullName.trim() || 'User'
   const firstName = fullName.split(/\s+/)[0] || 'User'
-  const email = user?.email ?? ''
-  const avatarUrl =
-    (user?.user_metadata?.avatar_url as string | undefined) ||
-    (user?.user_metadata?.picture as string | undefined) ||
-    ''
-  const showAvatarImage = Boolean(avatarUrl) && !avatarError
-  const initials = getInitials(fullName)
-
-  useEffect(() => {
-    setAvatarError(false)
-  }, [avatarUrl])
-
-  useEffect(() => {
-    if (!menuOpen) return
-
-    const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false)
-      }
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMenuOpen(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [menuOpen])
-
-  const handleSignOut = async () => {
-    if (isSigningOut) return
-    setSignOutError(null)
-    setIsSigningOut(true)
-    try {
-      await signOut()
-      setMenuOpen(false)
-      navigate('/', { replace: true })
-    } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Unable to sign out right now. Please try again.'
-      setSignOutError(message)
-      setIsSigningOut(false)
-    }
-  }
 
   return (
     <main className="dashboard" id="overview">
@@ -314,71 +332,35 @@ export default function Dashboard() {
             >
               <BellIcon />
             </button>
-            <div className="user-menu" ref={menuRef}>
-              <button
-                className="user-pill"
-                type="button"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                aria-expanded={menuOpen}
-                aria-haspopup="menu"
-              >
-                {showAvatarImage ? (
-                  <img
-                    className="user-pill__avatar-img"
-                    src={avatarUrl}
-                    alt=""
-                    onError={() => setAvatarError(true)}
-                  />
-                ) : (
-                  <span
-                    className="user-pill__avatar user-pill__avatar--initials"
-                    aria-hidden="true"
-                  >
-                    {initials}
-                  </span>
-                )}
-                <span className="user-pill__name">{fullName}</span>
-                <span className="user-pill__chevron" aria-hidden="true">
-                  <ChevronDownIcon />
-                </span>
-              </button>
-
-              {menuOpen && (
-                <div className="user-dropdown" role="menu" aria-label="Account menu">
-                  <div className="user-dropdown__header">
-                    <p className="user-dropdown__name">{fullName}</p>
-                    {email && <p className="user-dropdown__email">{email}</p>}
-                  </div>
-
-                  <div className="user-dropdown__divider" role="separator" />
-
-                  {signOutError && (
-                    <p className="user-dropdown__error" role="alert">
-                      {signOutError}
-                    </p>
-                  )}
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="user-dropdown__signout"
-                    onClick={handleSignOut}
-                    disabled={isSigningOut}
-                  >
-                    <LogOut size={15} strokeWidth={1.8} aria-hidden="true" />
-                    <span>{isSigningOut ? 'Signing out...' : 'Sign out'}</span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <AccountDropdown />
           </div>
         </div>
 
         <div className="status-row" aria-label="System integration status">
           <div className="status-group">
-            {trackingStatuses.map((item) => (
-              <StatusChip key={item.id} {...item} />
-            ))}
+            {trackingStatuses.map((item) => {
+              const isReady =
+                !setupStatus.loading &&
+                !setupStatus.error &&
+                ((item.id === 'head' && setupStatus.headDone) ||
+                  (item.id === 'hand' && setupStatus.handDone) ||
+                  (item.id === 'voice' && setupStatus.voiceDone))
+              const statusText = setupStatus.loading
+                ? 'Checking...'
+                : setupStatus.error
+                ? 'Unavailable'
+                : isReady
+                ? 'Set up done'
+                : 'Not set up'
+              return (
+                <StatusChip
+                  key={item.id}
+                  {...item}
+                  statusText={statusText}
+                  isReady={isReady}
+                />
+              )
+            })}
           </div>
 
           <span className="status-divider" aria-hidden="true" />

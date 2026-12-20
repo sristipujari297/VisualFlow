@@ -38,11 +38,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         </div>
 
         <div className="relative mx-auto w-full max-w-[1260px] flex-1">
-          {/* Desktop top-right notification & user pill aligned with page header */}
-          <div className="hidden lg:absolute lg:right-0 lg:top-1 lg:z-20 lg:block">
-            <Navbar />
-          </div>
-
           <main className="w-full">{children ?? <Outlet />}</main>
         </div>
       </div>
