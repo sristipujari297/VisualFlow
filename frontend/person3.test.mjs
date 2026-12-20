@@ -54,6 +54,49 @@ try {
   globalThis.window = { location: { hash: '#media' }, open: () => null }
   assert.equal(openSearch(parse('Google CSS')), false)
 
+  const { runPhotosSearch } = await load('services/search')
+  for (const [phrase, query] of [
+    ['Find pictures of flowers', 'flowers'], ['Show photos of cats', 'cats'],
+    ['Search Photos for Mumbai', 'Mumbai'], ['Find photos of birthday', 'birthday'],
+    ['Search Google Photos for December 2025', 'December 2025'],
+    ['Find photos of caf\u00e9 + C# & friends!', 'caf\u00e9 + C# & friends!'],
+  ]) {
+    for (const source of ['voice', 'manual']) assert.equal(parse(phrase, source).query, query)
+  }
+  let status = null
+  globalThis.document = { documentElement: { getAttribute: () => status } }
+  assert.match(await runPhotosSearch('...'), /valid/)
+  assert.match(await runPhotosSearch('cats'), /not installed.*Copy/)
+  status = 'invalidated'
+  assert.match(await runPhotosSearch('cats'), /reloaded.*Copy/)
+  status = 'installed'
+  let listener, sent = 0, submitted = false
+  window.location.origin = 'http://localhost:5173'
+  window.addEventListener = (_, fn) => { listener = fn }
+  window.removeEventListener = () => { listener = null }
+  window.setTimeout = setTimeout
+  window.clearTimeout = clearTimeout
+  window.postMessage = request => {
+    sent++
+    assert.equal(request.type, 'VF_PHOTOS_SEARCH')
+    assert.equal(request.query, 'cats')
+    const data = { source: 'VISUALFLOW_EXTENSION', requestId: request.requestId,
+      success: true, result: { submitted } }
+    listener({ source: window, origin: 'https://untrusted.invalid', data })
+    listener({ source: window, origin: window.location.origin, data })
+  }
+  assert.match(await runPhotosSearch('cats'), /not confirm.*Copy/)
+  submitted = true
+  const first = runPhotosSearch('cats')
+  assert.equal(first, runPhotosSearch('cats'))
+  assert.match(await first, /Search submitted/)
+  assert.equal(sent, 2)
+  window.postMessage = () => {}
+  window.setTimeout = fn => setTimeout(fn, 1)
+  assert.match(await runPhotosSearch('cats'), /disconnected.*Copy/)
+  delete globalThis.document
+  globalThis.window = { location: { hash: '#media' }, open: () => null }
+
   let stored = '{"seek":999,"history":"yes","language":null}'
   globalThis.localStorage = { getItem: () => stored, setItem: (_, data) => { stored = data } }
   const prefs = await load('services/preferences')
@@ -63,7 +106,7 @@ try {
   assert.equal(JSON.parse(stored).recent.length, 1)
   prefs.save({ history: false })
   assert.equal(JSON.parse(stored).recent.length, 0)
-  const { assist } = await load('services/assistant')
+  const { assist, currentPage } = await load('services/assistant')
   assert.match(assist('Help'), /play/)
   assert.equal(assist('stop'), null)
   assert.equal(assist('Search Google for open dashboard'), null)
@@ -73,8 +116,31 @@ try {
   window.speechSynthesis = { cancel() { stopped = true } }
   assist('stop speaking')
   assert.ok(stopped)
-  assist('open smart search')
-  assert.equal(window.location.hash, 'search')
+  const routes = []
+  const navigate = path => routes.push(path)
+  for (const [label, path, page] of [
+    ['Smart Search', '/dashboard#search', 'search'], ['Media', '/dashboard#media', 'media'],
+    ['Settings', '/dashboard#settings', 'settings'], ['Dashboard', '/dashboard', 'overview'],
+    ['Documents', '/documents', 'documents'], ['PDF viewer', '/documents', 'documents'],
+    ['presentation', '/documents', 'documents'], ['Web Navigator', '/web', 'web'],
+  ]) {
+    const before = routes.length
+    const from = page === 'overview' ? 'web' : 'overview'
+    assist('Open ' + label + '.', navigate, from)
+    assert.deepEqual(routes.slice(before), [path])
+    assert.equal(currentPage(new URL(path, 'http://localhost')), page)
+    assert.ok(assist('What can I say', navigate, page))
+    assert.ok(assist('Where am I', navigate, page))
+  }
+  const count = routes.length
+  window.confirm = () => false
+  window.document = { querySelector: () => ({}) }
+  assert.match(assist('open dashboard', navigate, 'media'), /Staying/)
+  assert.match(assist('open web navigator', navigate, 'documents', { viewer: null }), /Staying/)
+  assert.match(assist('where am I', navigate, 'documents', { viewer: 'PDF viewer' }), /PDF viewer/)
+  assert.match(assist('where am I', navigate, 'web'), /Web Navigator/)
+  assert.equal(routes.length, count)
+  delete window.document
   const { listenForCommand } = await load('inputs/voice/SpeechToText')
   let error
   assert.equal(listenForCommand({ onError: message => { error = message } }), null)

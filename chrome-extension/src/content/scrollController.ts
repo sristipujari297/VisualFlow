@@ -31,16 +31,13 @@ function isExcludedElement(element: Element): boolean {
 /**
  * Find scrollable elements on the webpage.
  */
-export function getScrollableElements(): Element[] {
+export function getScrollableElements(horizontal = false): Element[] {
   return Array.from(document.querySelectorAll('body *')).filter((element) => {
     if (isExcludedElement(element)) return false;
 
     const style = window.getComputedStyle(element);
-    const canScroll =
-      ['auto', 'scroll', 'overlay'].includes(style.overflowY) &&
-      element.scrollHeight > element.clientHeight;
-
-    return canScroll;
+    return ['auto', 'scroll', 'overlay'].includes(horizontal ? style.overflowX : style.overflowY) &&
+      (horizontal ? element.scrollWidth > element.clientWidth : element.scrollHeight > element.clientHeight);
   });
 }
 

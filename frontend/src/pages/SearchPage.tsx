@@ -1,16 +1,17 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import AccountDropdown from '../components/common/AccountDropdown'
 import { services, recognizeSearch, type SearchIntent, type Service } from '../inputs/voice/IntentProcessor'
 import { useVoiceRecognition } from '../hooks/useVoiceRecognition'
-import { searchUrl, openSearch, copyPhotoQuery, photosGuidance } from '../services/search'
+import { searchUrl, openSearch, copyPhotoQuery, runPhotosSearch } from '../services/search'
 import { historyItems, save, savesLocally, useSettings } from '../services/preferences'
 import { speakText } from '../inputs/voice/TextToSpeech'
-import { assist } from '../services/assistant'
+import { useAssist } from '../services/assistant'
 import { recognizeCommand } from '../inputs/voice/CommandRecognizer'
 import './SearchPage.css'
 
 export default function SearchPage() {
+  const assist = useAssist()
   const prefs = useSettings()
   const [service, setService] = useState<Service | ''>('')
   const [text, setText] = useState('')
@@ -18,7 +19,10 @@ export default function SearchPage() {
   const [notice, setNotice] = useState('')
   const [heard, setHeard] = useState('')
   const recent = historyItems()
-  function search(input: string, source: SearchIntent['source']) {
+  const sequence = useRef(0)
+  useLayoutEffect(() => () => { sequence.current++ }, [])
+  async function search(input: string, source: SearchIntent['source']) {
+    const request = ++sequence.current
     mic.clearMessage()
     setIntent(null)
     setHeard(source === 'voice' ? input : '')
@@ -38,8 +42,11 @@ export default function SearchPage() {
       save({}, [{ service: result.service, text: input }, ...recent.filter(r => r.text !== input)])
     }
     if (result.service === 'Google Photos') {
-      setNotice(photosGuidance)
-      if (prefs.spoken) speakText(photosGuidance)
+      setNotice('Waiting for Google Photos...')
+      const feedback = await runPhotosSearch(result.query)
+      if (request !== sequence.current) return
+      setNotice(feedback)
+      if (prefs.spoken) speakText(feedback)
     } else {
       setNotice(openSearch(result) ? 'Search link sent to a new tab. Check results there.' :
         'New tab unavailable. Use Open Results below.')
@@ -64,14 +71,14 @@ export default function SearchPage() {
       <section className="search-panel" aria-label="Search">
         <form onSubmit={event => { event.preventDefault(); mic.stop(); search(text, 'manual') }}>
           <label className="search-service">Search in
-            <select value={service} onChange={e => { setService(e.target.value as Service | ''); setIntent(null); setNotice('') }}>
+            <select value={service} onChange={e => { sequence.current++; setService(e.target.value as Service | ''); setIntent(null); setNotice('') }}>
               <option value="">Auto · default {prefs.service}</option>
               {services.map(s => <option key={s}>{s}</option>)}
             </select>
           </label>
           <div className="search-page__controls">
             <input type="search" aria-label="Search query" placeholder="Search Google for binary trees"
-              value={text} onChange={e => { setText(e.target.value); setIntent(null); setNotice(''); setHeard('') }} />
+              value={text} onChange={e => { sequence.current++; setText(e.target.value); setIntent(null); setNotice(''); setHeard('') }} />
             <button className="search-page__primary">Search</button>
             <button type="button" aria-pressed={mic.listening} onClick={mic.listening ? mic.stop : mic.start}>
               {mic.listening ? 'Listening · Stop' : 'Speak search'}

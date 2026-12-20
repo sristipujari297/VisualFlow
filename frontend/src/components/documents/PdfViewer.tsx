@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -32,6 +33,9 @@ const ZOOM_STEP = 0.25;
 const SCROLL_STEP = 240;
 
 export interface PdfViewerHandle {
+  readonly state: { pageNumber: number; numPages: number; zoom: number; fitWidth: boolean; file: File };
+  readonly container: HTMLDivElement | null;
+  readonly stage: HTMLDivElement | null;
   nextPage: () => void;
   previousPage: () => void;
   goToPage: (page: number) => void;
@@ -39,7 +43,7 @@ export interface PdfViewerHandle {
   scrollDown: () => void;
   zoomIn: () => void;
   zoomOut: () => void;
-  toggleFullscreen: () => void;
+  toggleFullscreen: () => Promise<void>;
 }
 
 interface PdfViewerProps {
@@ -66,6 +70,11 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
     const [stageWidth, setStageWidth] = useState<number>(720);
     const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
     const [loadError, setLoadError] = useState<string | null>(null);
+
+    // The stage persists while React PDF renders the next page asynchronously.
+    useLayoutEffect(() => {
+      stageRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+    }, [pageNumber]);
 
     useEffect(() => {
       setPageInput(String(pageNumber));
@@ -132,19 +141,19 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
       setZoom((prev) => Math.max(MIN_ZOOM, Number((prev - ZOOM_STEP).toFixed(2))));
     }, []);
 
-    const toggleFullscreen = useCallback(() => {
+    const toggleFullscreen = useCallback(async () => {
       const el = containerRef.current;
       if (!el) return;
-      if (!document.fullscreenElement) {
-        el.requestFullscreen?.().catch(() => {});
-      } else {
-        document.exitFullscreen?.().catch(() => {});
-      }
+      if (!document.fullscreenElement) await el.requestFullscreen();
+      else if (document.fullscreenElement === el) await document.exitFullscreen();
     }, []);
 
     useImperativeHandle(
       ref,
       () => ({
+        state: { pageNumber, numPages: loadError ? 0 : numPages, zoom, fitWidth, file },
+        get container() { return containerRef.current; },
+        get stage() { return stageRef.current; },
         nextPage,
         previousPage,
         goToPage,
@@ -155,6 +164,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
         toggleFullscreen,
       }),
       [
+        pageNumber, numPages, zoom, fitWidth, file, loadError,
         nextPage,
         previousPage,
         goToPage,
@@ -244,7 +254,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
           <div className="pdf-viewer__topbar-right">
             <button
               type="button"
-              onClick={toggleFullscreen}
+              onClick={() => void toggleFullscreen().catch(() => {})}
               className="pdf-viewer__btn"
               aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
             >
