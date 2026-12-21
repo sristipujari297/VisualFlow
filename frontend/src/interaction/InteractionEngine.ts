@@ -1,6 +1,6 @@
 import type { Command, CommandModule } from '../../../shared/types/command.types'
 
-type CommandHandler = (command: Command) => void | Promise<void>
+type CommandHandler = (command: Command) => void | string | Promise<void | string>
 type DispatchResult = 'handled' | 'inactive' | 'unavailable' | 'busy' | 'duplicate'
 
 const DUPLICATE_WINDOW_MS = 350
@@ -16,17 +16,17 @@ export class InteractionEngine {
   }
 
   registerHandler(module: CommandModule, handler: CommandHandler): () => void {
-  this.handlers.set(module, handler)
-
-  return () => {
-    if (this.handlers.get(module) === handler) {
+    this.handlers.set(module, handler)
+    return () => {
+      if (this.handlers.get(module) !== handler) return
       this.handlers.delete(module)
+      if (this.activeModule === module) this.activeModule = null
+      if (this.lastHandled?.command.module === module) this.lastHandled = null
     }
   }
-}
 
 
-  async dispatch(command: Command): Promise<DispatchResult> {
+  async dispatch(command: Command, feedback?: (message: string) => void): Promise<DispatchResult> {
     if (command.module !== this.activeModule) return 'inactive'
     if (this.isProcessing) return 'busy'
 
@@ -39,8 +39,10 @@ export class InteractionEngine {
     if (
       previous?.command.module === command.module &&
       previous.command.action === command.action &&
-      (command.module !== 'media' || previous.command.module !== 'media' ||
-        previous.command.seconds === command.seconds) &&
+      (!('seconds' in command || 'seconds' in previous.command) ||
+        ('seconds' in command && 'seconds' in previous.command && command.seconds === previous.command.seconds)) &&
+      (!('target' in command || 'target' in previous.command) ||
+        ('target' in command && 'target' in previous.command && command.target === previous.command.target)) &&
       startedAt - previous.startedAt < DUPLICATE_WINDOW_MS
     ) {
       return 'duplicate'
@@ -49,7 +51,9 @@ export class InteractionEngine {
     this.isProcessing = true
 
     try {
-      await handler(command)
+      const message = await handler(command)
+      if (this.handlers.get(command.module) !== handler || this.activeModule !== command.module) return 'inactive'
+      if (message) feedback?.(message)
       this.lastHandled = { command, startedAt }
       return 'handled'
     } finally {

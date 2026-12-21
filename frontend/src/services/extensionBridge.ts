@@ -1,4 +1,6 @@
 
+import type { WebRequest, WebResult } from '../../../shared/types/webControl'
+
 export type BrowserCommand =
   | 'GO_BACK'
   | 'GO_FORWARD'
@@ -84,6 +86,7 @@ export interface RemoteCursorResult {
 }
 
 export interface ExtensionControlStateSnapshot {
+  inputs?: { handTracking?: boolean; voiceInput?: boolean; headTracking?: boolean };
   controlsEnabled: boolean;
   isPaused: boolean;
   pauseEpoch: number;
@@ -98,7 +101,9 @@ export interface FloatingWindowStatus {
 }
 
 type BridgeRequestType =
+  | 'VF_WEB_COMMAND'
   | 'VF_BROWSER_COMMAND'
+  | 'VF_PHOTOS_SEARCH'
   | 'VF_GET_ACTIVE_TAB'
   | 'VF_GET_CLICKABLE_ELEMENTS'
   | 'VF_PAGE_SCROLL'
@@ -118,6 +123,7 @@ interface BridgeResponse {
   requestId: string;
   success: boolean;
   result?:
+    | WebResult
     | BrowserCommandResult
     | {
         success: boolean;
@@ -260,7 +266,7 @@ function sendBridgeRequest(
           'Extension disconnected or did not respond. Reload the VisualFlow extension and refresh this page.'
         )
       );
-    }, RESPONSE_TIMEOUT);
+    }, type === 'VF_PHOTOS_SEARCH' ? 22000 : RESPONSE_TIMEOUT);
 
     // Listen before sending to avoid missing a fast response.
     window.addEventListener('message', handleResponse);
@@ -278,8 +284,27 @@ function sendBridgeRequest(
   });
 }
 
+export async function sendWebCommand(payload: WebRequest): Promise<WebResult> {
+  const response = await sendBridgeRequest('VF_WEB_COMMAND', { payload })
+  const result = response.result
+  if (!result || !('feedback' in result) || typeof result.feedback !== 'string' ||
+      response.success !== result.success) {
+    throw new Error(response.error || 'Web command unconfirmed. Reload the extension and refresh VisualFlow.')
+  }
+  return result
+}
+
+export async function submitPhotosSearch(query: string): Promise<void> {
+  const response = await sendBridgeRequest('VF_PHOTOS_SEARCH', { query });
+  if (!response.success || !response.result || !('submitted' in response.result) ||
+      response.result.submitted !== true) {
+    throw new Error(response.error || 'Could not confirm Google Photos submission.');
+  }
+}
+
 function isActionRequestType(type: BridgeRequestType): boolean {
   return (
+    type === 'VF_WEB_COMMAND' ||
     type === 'VF_BROWSER_COMMAND' ||
     type === 'VF_PAGE_SCROLL' ||
     type === 'VF_CLICK_ELEMENT' ||

@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- Open /tests/viewer-scroll.html on the Vite dev server. No user files needed. -->
+<output id="report">Running viewer scroll regression...</output>
+<div id="viewer"></div>
+<script type="module">
+  import { createElement } from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { PdfViewer } from '../src/components/documents/PdfViewer.tsx'
+  import * as worker from 'pdfjs-dist/build/pdf.worker.min.mjs'
+
+  // Run PDF.js on the main thread for headless Chrome's virtual clock.
+  window.pdfjsWorker = worker
+  const report = document.querySelector('#report')
+  const root = createRoot(document.querySelector('#viewer'))
+
+  function twoTallPages() {
+    const objects = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>',
+      ...Array(2).fill('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 4000] /Resources << >> >>'),
+    ]
+    let pdf = '%PDF-1.4\n'
+    let xref = 'xref\n0 5\n0000000000 65535 f \n'
+    objects.forEach((body, index) => {
+      xref += String(pdf.length).padStart(10, '0') + ' 00000 n \n'
+      pdf += (index + 1) + ' 0 obj\n' + body + '\nendobj\n'
+    })
+    pdf += xref + 'trailer\n<< /Root 1 0 R /Size 5 >>\nstartxref\n' + pdf.length + '\n%%EOF'
+    return new File([pdf], 'scroll-test.pdf', { type: 'application/pdf' })
+  }
+
+  function rendered(page) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        observer.disconnect()
+        reject(Error('Page ' + page + ' did not render'))
+      }, 10000)
+      const observer = new MutationObserver(() => {
+        const stage = document.querySelector('.pdf-viewer__stage')
+        const canvas = stage?.querySelector('[data-page-number="' + page + '"] canvas')
+        if (!canvas?.height || canvas.style.visibility === 'hidden' || stage.scrollHeight <= stage.clientHeight) return
+        observer.disconnect()
+        clearTimeout(timer)
+        resolve(stage)
+      })
+      observer.observe(document.querySelector('#viewer'), { subtree: true, childList: true, attributes: true })
+    })
+  }
+
+  try {
+    root.render(createElement(PdfViewer, { file: twoTallPages(), onClose() {} }))
+    const stage = await rendered(1)
+    for (const [button, page] of [['Next page', 2], ['Previous page', 1]]) {
+      stage.scrollTop = stage.scrollHeight
+      if (!stage.scrollTop) throw Error('Expected a scrollable page')
+      const ready = rendered(page)
+      document.querySelector('[aria-label="' + button + '"]').click()
+      if ((await ready).scrollTop !== 0) throw Error(button + ' retained the old scroll position')
+    }
+    report.textContent = 'PASS: both pages opened at the top'
+  } catch (error) {
+    report.textContent = 'FAIL: ' + error.message
+    throw error
+  } finally {
+    root.unmount()
+  }
+</script>

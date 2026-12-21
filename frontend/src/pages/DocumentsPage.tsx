@@ -1,3 +1,4 @@
+import { useDocumentCommands } from '../hooks/useDocumentCommands';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Eye,
@@ -8,9 +9,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import PdfViewer from '../components/documents/PdfViewer';
-import type { PdfViewerHandle } from '../components/documents/PdfViewer';
 import AccountDropdown from '../components/common/AccountDropdown';
-import { interactionEngine } from '../interaction/InteractionEngine';
 import { convertPptxToPdf } from '../services/documentConversionService';
 import './DocumentsPage.css';
 
@@ -35,19 +34,19 @@ function isSupportedDocument(file: File): boolean {
 }
 
 interface DocumentsPageProps {
+  onDocumentChange?: (state?: import('../services/assistant').DocumentState) => void;
   onViewerOpenChange?: (isOpen: boolean) => void;
 }
 
 export default function DocumentsPage({
+  onDocumentChange,
   onViewerOpenChange,
 }: DocumentsPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const viewerRef = useRef<PdfViewerHandle>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [convertedPdfFile, setConvertedPdfFile] = useState<File | null>(null);
   const [isViewerOpen, setIsViewerOpen] = useState(false);
-  const [isViewerReady, setIsViewerReady] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
   const [conversionError, setConversionError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -125,34 +124,13 @@ export default function DocumentsPage({
   const isPptx = selectedFile?.name.toLowerCase().endsWith('.pptx') ?? false;
 
   useEffect(() => {
-    if (!isViewerOpen || !isViewerReady || (!isPdf && !isPptx)) {
-      return;
-    }
+    onDocumentChange?.(selectedFile ? { viewer: isViewerOpen ? (isPptx ? 'presentation' : 'PDF viewer') : null } : undefined);
+    return () => onDocumentChange?.();
+  }, [selectedFile, isViewerOpen, isPptx, onDocumentChange]);
 
-    const activeModule = isPptx ? 'ppt' : 'pdf';
-    interactionEngine.setActiveModule(activeModule);
-
-    const unregister = interactionEngine.registerHandler(
-      activeModule,
-      (command) => {
-        const viewer = viewerRef.current;
-        if (!viewer) return;
-
-        if (command.module === 'pdf') {
-          if (command.action === 'next_page') viewer.nextPage();
-          else if (command.action === 'previous_page') viewer.previousPage();
-        } else if (command.module === 'ppt') {
-          if (command.action === 'next_slide') viewer.nextPage();
-          else if (command.action === 'previous_slide') viewer.previousPage();
-        }
-      }
-    );
-
-    return () => {
-      unregister();
-      interactionEngine.setActiveModule(null);
-    };
-  }, [isViewerOpen, isViewerReady, isPdf, isPptx]);
+  const viewerRef = useDocumentCommands(
+    isViewerOpen ? (isPptx ? convertedPdfFile : selectedFile) : null, isPptx ? 'ppt' : 'pdf'
+  );
 
   const handleOpenDocument = async () => {
     if (!selectedFile || isConverting) return;
@@ -212,9 +190,7 @@ export default function DocumentsPage({
           ref={viewerRef}
           file={selectedFile}
           documentType="pdf"
-          onDocumentReadyChange={setIsViewerReady}
           onClose={() => {
-            setIsViewerReady(false);
             setIsViewerOpen(false);
           }}
         />
@@ -228,9 +204,7 @@ export default function DocumentsPage({
           file={convertedPdfFile}
           documentType="ppt"
           displayName={selectedFile.name}
-          onDocumentReadyChange={setIsViewerReady}
           onClose={() => {
-            setIsViewerReady(false);
             setIsViewerOpen(false);
           }}
         />
@@ -277,9 +251,8 @@ export default function DocumentsPage({
       </header>
 
       <div
-        className={`documents-dropzone ${
-          isDragging ? 'documents-dropzone--active' : ''
-        }`}
+        className={`documents-dropzone ${isDragging ? 'documents-dropzone--active' : ''
+          }`}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}

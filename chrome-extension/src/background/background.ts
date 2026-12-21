@@ -1,3 +1,4 @@
+import { connectVoice, stopPanelVoice } from './overlayVoice';
 import {
   ActiveTabInfo,
   BridgePingResponse,
@@ -573,6 +574,7 @@ async function closeFloatingControlWindow(): Promise<FloatingWindowStatusResult>
 }
 
 async function closeFloatingControlWindowNow(): Promise<FloatingWindowStatusResult> {
+  stopPanelVoice();
   const existing = await getFloatingWindowStatus();
   await chrome.storage.local.set({ [FLOATING_CONTROLLER_ENABLED_KEY]: false });
   await chrome.storage.local.remove(FLOATING_WINDOW_STORAGE_KEY);
@@ -700,6 +702,8 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
   }
 });
 
+chrome.runtime.onConnect.addListener(connectVoice);
+
 chrome.runtime.onMessage.addListener(
   (
     message: ExtensionRuntimeMessage,
@@ -708,6 +712,8 @@ chrome.runtime.onMessage.addListener(
   ) => {
     if (
       message?.type === 'VF_BROWSER_COMMAND' ||
+      message?.type === 'VF_WEB_COMMAND' ||
+      message?.type === 'VF_PHOTOS_SEARCH' ||
       message?.type === 'VF_GET_ACTIVE_TAB' ||
       message?.type === 'VF_PAGE_SCROLL' ||
       message?.type === 'VF_GET_CLICKABLE_ELEMENTS' ||

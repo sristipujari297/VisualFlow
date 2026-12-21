@@ -34,39 +34,17 @@ export default function MediaPage() {
 
   return (
     <main className="media-page">
-      <header className="dashboard-header" style={{ marginBottom: '1.5rem' }}>
-        <div className="dashboard-header__top">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <div
-              style={{
-                width: '3.5rem',
-                height: '3.5rem',
-                borderRadius: '1.1rem',
-                background: 'linear-gradient(145deg, #FAF3F6 0%, #F3E5EC 100%)',
-                border: '1px solid rgba(255,255,255,0.9)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--burgundy)',
-                flexShrink: 0,
-              }}
-              aria-hidden="true"
-            >
-              <Play size={24} strokeWidth={1.75} />
-            </div>
-            <div>
-              <h1 className="dashboard-title">
-                Media <span className="dashboard-title__accent">Player</span>
-              </h1>
-              <p className="dashboard-subtitle">
-                Play video and audio from your device. Your files stay on this computer.
-              </p>
-            </div>
+      <header className="media-page__header">
+        <div className="media-page__title-group">
+          <div className="media-page__icon" aria-hidden="true">
+            <Play size={30} strokeWidth={1.75} />
           </div>
-          <div className="header-actions">
-            <AccountDropdown />
+          <div>
+            <h1>Media <span>Player</span></h1>
+            <p>Play video and audio from your device. Your files stay on this computer.</p>
           </div>
         </div>
+        <AccountDropdown />
       </header>
       <input
         hidden

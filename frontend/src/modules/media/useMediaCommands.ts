@@ -1,5 +1,5 @@
 import { preferences } from '../../services/preferences'
-import { assist } from '../../services/assistant'
+import { useAssist } from '../../services/assistant'
 import { useEffect, useState, type RefObject } from 'react'
 import { interactionEngine } from '../../interaction/InteractionEngine'
 import { recognizeCommand } from '../../inputs/voice/CommandRecognizer'
@@ -8,6 +8,7 @@ import type { MediaCommand } from '../../../../shared/types/command.types'
 
 export function useMediaCommands(ref: RefObject<HTMLMediaElement | null>,
   panel: RefObject<HTMLElement | null>, ready: HTMLMediaElement | null) {
+  const assist = useAssist()
   const [feedback, setFeedback] = useState('')
   const [last, setLast] = useState('')
 

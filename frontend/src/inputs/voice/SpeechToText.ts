@@ -3,6 +3,7 @@ interface SpeechRecognitionSession {
   lang: string
   continuous: boolean
   interimResults: boolean
+  onstart: (() => void) | null
   onresult: ((event: {
     results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }>
   }) => void) | null
@@ -15,6 +16,7 @@ interface SpeechRecognitionSession {
 type SpeechRecognitionConstructor = new () => SpeechRecognitionSession
 
 export function listenForCommand(callbacks: {
+  onStart?: () => void
   onInterim?: (text: string) => void
   onTranscript: (transcript: string) => void
   onError: (message: string, code?: string) => void
@@ -36,6 +38,7 @@ export function listenForCommand(callbacks: {
   recognition.continuous = false
   recognition.interimResults = Boolean(callbacks.onInterim)
 
+  recognition.onstart = callbacks.onStart ?? null
   recognition.onresult = (event) => {
     const transcript = event.results[0]?.[0]?.transcript.trim()
     if (!transcript) return
@@ -63,6 +66,7 @@ export function listenForCommand(callbacks: {
   }
 
   return () => {
+    recognition.onstart = null
     recognition.onresult = null
     recognition.onerror = null
     recognition.onend = null

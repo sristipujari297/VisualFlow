@@ -1,4 +1,6 @@
 
+import { installVoiceBridge } from './overlayVoice';
+import { controllerOrigin, validWebRequest } from '../../../shared/types/webControl';
 import {
   ActiveTabInfo,
   BridgePingResponse,
@@ -36,6 +38,7 @@ import {
     return;
   }
   bridgeWindow.__visualFlowBridgeRuntimeId = activeRuntimeId;
+  installVoiceBridge();
 
   const isVisualFlowDocument = (): boolean => {
     const titleMatches = document.title.toLowerCase().includes('visualflow');
@@ -63,6 +66,7 @@ import {
     }
 
     const request = event.data as WebsiteBridgeRequest;
+    if (!request || typeof request !== 'object') return;
     const actionPauseEpoch = 'pauseEpoch' in request ? request.pauseEpoch : undefined;
 
     // Validate the incoming request.
@@ -107,6 +111,8 @@ import {
 
       const allowedRequestTypes = [
         'VF_BROWSER_COMMAND',
+        'VF_WEB_COMMAND',
+        'VF_PHOTOS_SEARCH',
         'VF_GET_ACTIVE_TAB',
         'VF_GET_CLICKABLE_ELEMENTS',
         'VF_PAGE_SCROLL',
@@ -251,6 +257,15 @@ import {
             type: 'VF_BROWSER_COMMAND',
             payload: request.payload,
           };
+          break;
+        case 'VF_WEB_COMMAND':
+          if (window !== window.top || !controllerOrigin(event.origin) ||
+              !/^\/web\/?$/.test(location.pathname) || !validWebRequest(request.payload)) return;
+          runtimeMessage = { type: request.type, requestId: request.requestId, payload: request.payload };
+          break;
+        case 'VF_PHOTOS_SEARCH':
+          if (window !== window.top || typeof request.query !== 'string' || request.query.length > 500) return;
+          runtimeMessage = { type: request.type, requestId: request.requestId, query: request.query };
           break;
         case 'VF_GET_ACTIVE_TAB':
           runtimeMessage = { type: 'VF_GET_ACTIVE_TAB' };

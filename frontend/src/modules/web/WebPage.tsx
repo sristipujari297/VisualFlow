@@ -1,9 +1,11 @@
+import { useWebCommands } from './useWebCommands';
 import React from 'react';
 import { Globe } from 'lucide-react';
 import AccountDropdown from '../../components/common/AccountDropdown';
 import { WebNavigator } from './components/WebNavigator';
 
 export const WebPage: React.FC = () => {
+  useWebCommands();
   return (
     <div className="pb-6">
       {/* 1. Page Header */}

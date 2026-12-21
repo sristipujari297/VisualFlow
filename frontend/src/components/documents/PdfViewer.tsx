@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -41,6 +42,9 @@ const ZOOM_STEP = 0.25;
 const SCROLL_STEP = 240;
 
 export interface PdfViewerHandle {
+  readonly state: { pageNumber: number; numPages: number; zoom: number; fitWidth: boolean; file: File };
+  readonly container: HTMLDivElement | null;
+  readonly stage: HTMLDivElement | null;
   nextPage: () => void;
   previousPage: () => void;
   goToPage: (page: number) => void;
@@ -48,7 +52,7 @@ export interface PdfViewerHandle {
   scrollDown: () => void;
   zoomIn: () => void;
   zoomOut: () => void;
-  toggleFullscreen: () => void;
+  toggleFullscreen: () => Promise<void>;
 }
 
 interface PdfViewerProps {
@@ -159,6 +163,11 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
       }
     }, [headLiveFrame, headVideoRef]);
 
+    // The stage persists while React PDF renders the next page asynchronously.
+    useLayoutEffect(() => {
+      stageRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+    }, [pageNumber]);
+
     useEffect(() => {
       setPageInput(String(pageNumber));
     }, [pageNumber]);
@@ -254,19 +263,19 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
       setZoom((prev) => Math.max(MIN_ZOOM, Number((prev - ZOOM_STEP).toFixed(2))));
     }, []);
 
-    const toggleFullscreen = useCallback(() => {
+    const toggleFullscreen = useCallback(async () => {
       const el = containerRef.current;
       if (!el) return;
-      if (!document.fullscreenElement) {
-        el.requestFullscreen?.().catch(() => {});
-      } else {
-        document.exitFullscreen?.().catch(() => {});
-      }
+      if (!document.fullscreenElement) await el.requestFullscreen();
+      else if (document.fullscreenElement === el) await document.exitFullscreen();
     }, []);
 
     useImperativeHandle(
       ref,
       () => ({
+        state: { pageNumber, numPages: loadError ? 0 : numPages, zoom, fitWidth, file },
+        get container() { return containerRef.current; },
+        get stage() { return stageRef.current; },
         nextPage,
         previousPage,
         goToPage,
@@ -277,6 +286,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
         toggleFullscreen,
       }),
       [
+        pageNumber, numPages, zoom, fitWidth, file, loadError,
         nextPage,
         previousPage,
         goToPage,
@@ -376,20 +386,18 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
               type="button"
               onClick={handleToggleHead}
               disabled={numPages <= 0 || Boolean(loadError)}
-              className={`pdf-viewer__btn ${
-                headTrackingEnabled ? 'pdf-viewer__btn--active' : ''
-              }`}
+              className={`pdf-viewer__btn ${headTrackingEnabled ? 'pdf-viewer__btn--active' : ''
+                }`}
               aria-pressed={headTrackingEnabled}
               title={headError || 'Toggle hands-free head tracking'}
             >
               <span
-                className={`pdf-viewer__ht-dot ${
-                  headStatus === 'active'
-                    ? 'pdf-viewer__ht-dot--active'
-                    : headStatus === 'no_face'
+                className={`pdf-viewer__ht-dot ${headStatus === 'active'
+                  ? 'pdf-viewer__ht-dot--active'
+                  : headStatus === 'no_face'
                     ? 'pdf-viewer__ht-dot--warn'
                     : ''
-                }`}
+                  }`}
                 aria-hidden="true"
               />
               <User size={14} aria-hidden="true" />
@@ -397,42 +405,40 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
                 {headStatus === 'starting'
                   ? 'Starting...'
                   : headStatus === 'active'
-                  ? 'Head: Active'
-                  : headStatus === 'no_face'
-                  ? 'Head: No face'
-                  : headStatus === 'calibration_required'
-                  ? 'Calibration required'
-                  : headStatus === 'error'
-                  ? 'Head: Error'
-                  : 'Head Tracking'}
+                    ? 'Head: Active'
+                    : headStatus === 'no_face'
+                      ? 'Head: No face'
+                      : headStatus === 'calibration_required'
+                        ? 'Calibration required'
+                        : headStatus === 'error'
+                          ? 'Head: Error'
+                          : 'Head Tracking'}
               </span>
             </button>
 
             {(headStatus === 'calibration_required' ||
               handStatus === 'calibration_required') && (
-              <Link to="/calibration" className="pdf-viewer__btn">
-                Calibrate
-              </Link>
-            )}
+                <Link to="/calibration" className="pdf-viewer__btn">
+                  Calibrate
+                </Link>
+              )}
 
             <button
               type="button"
               onClick={handleToggleHand}
               disabled={numPages <= 0 || Boolean(loadError)}
-              className={`pdf-viewer__btn ${
-                handTrackingEnabled ? 'pdf-viewer__btn--active' : ''
-              }`}
+              className={`pdf-viewer__btn ${handTrackingEnabled ? 'pdf-viewer__btn--active' : ''
+                }`}
               aria-pressed={handTrackingEnabled}
               title={handError || 'Toggle hands-free hand tracking'}
             >
               <span
-                className={`pdf-viewer__ht-dot ${
-                  handStatus === 'active'
-                    ? 'pdf-viewer__ht-dot--active'
-                    : handStatus === 'no_hand'
+                className={`pdf-viewer__ht-dot ${handStatus === 'active'
+                  ? 'pdf-viewer__ht-dot--active'
+                  : handStatus === 'no_hand'
                     ? 'pdf-viewer__ht-dot--warn'
                     : ''
-                }`}
+                  }`}
                 aria-hidden="true"
               />
               <Hand size={14} aria-hidden="true" />
@@ -440,14 +446,14 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
                 {handStatus === 'starting'
                   ? 'Starting...'
                   : handStatus === 'active'
-                  ? 'Hand: Active'
-                  : handStatus === 'no_hand'
-                  ? 'Hand: No hand'
-                  : handStatus === 'calibration_required'
-                  ? 'Calibration required'
-                  : handStatus === 'error'
-                  ? 'Hand: Error'
-                  : 'Hand Tracking'}
+                    ? 'Hand: Active'
+                    : handStatus === 'no_hand'
+                      ? 'Hand: No hand'
+                      : handStatus === 'calibration_required'
+                        ? 'Calibration required'
+                        : handStatus === 'error'
+                          ? 'Hand: Error'
+                          : 'Hand Tracking'}
               </span>
             </button>
 
@@ -459,7 +465,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
 
             <button
               type="button"
-              onClick={toggleFullscreen}
+              onClick={() => void toggleFullscreen().catch(() => { })}
               className="pdf-viewer__btn"
               aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
             >
@@ -519,173 +525,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
               </div>
             }
           >
-            {(headTrackingEnabled || handTrackingEnabled) && (
-          <aside
-            className={`pdf-viewer__ht-preview ${
-              isPreviewMinimized ? 'pdf-viewer__ht-preview--minimized' : ''
-            }`}
-            aria-label="Live tracking preview"
-          >
-            <div className="pdf-viewer__ht-preview-header">
-              <span className="pdf-viewer__ht-preview-title">
-                <span
-                  className={`pdf-viewer__ht-dot ${
-                    (headTrackingEnabled && headStatus === 'active') ||
-                    (handTrackingEnabled && handStatus === 'active')
-                      ? 'pdf-viewer__ht-dot--active'
-                      : (headTrackingEnabled && headStatus === 'no_face') ||
-                        (handTrackingEnabled && handStatus === 'no_hand')
-                      ? 'pdf-viewer__ht-dot--warn'
-                      : ''
-                  }`}
-                  aria-hidden="true"
-                />
-                <span>
-                  {headTrackingEnabled
-                    ? headStatus === 'starting'
-                      ? 'Starting camera...'
-                      : headStatus === 'no_face'
-                      ? 'Face not detected'
-                      : 'Head Tracking'
-                    : handStatus === 'starting'
-                    ? 'Starting camera...'
-                    : handStatus === 'no_hand'
-                    ? 'Hand not detected'
-                    : 'Hand Tracking'}
-                </span>
-              </span>
-              <div className="pdf-viewer__ht-preview-actions">
-                {headTrackingEnabled && (
-                  <button
-                    type="button"
-                    onClick={recenterNeutral}
-                    disabled={!headLiveFrame?.faceDetected}
-                    className="pdf-viewer__ht-mini-btn"
-                    title="Look straight ahead and click to recenter neutral"
-                    aria-label="Recenter neutral position"
-                  >
-                    <Crosshair size={13} aria-hidden="true" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setIsPreviewMinimized((p) => !p)}
-                  className="pdf-viewer__ht-mini-btn"
-                  aria-label={
-                    isPreviewMinimized ? 'Expand preview' : 'Minimise preview'
-                  }
-                  title={
-                    isPreviewMinimized ? 'Expand preview' : 'Minimise preview'
-                  }
-                >
-                  {isPreviewMinimized ? (
-                    <ChevronUp size={13} aria-hidden="true" />
-                  ) : (
-                    <ChevronDown size={13} aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <div
-              className="pdf-viewer__ht-video-wrap"
-              style={{ display: isPreviewMinimized ? 'none' : 'block' }}
-            >
-              {headTrackingEnabled ? (
-                <>
-                  <video
-                    ref={headVideoRef}
-                    className="pdf-viewer__ht-video"
-                    playsInline
-                    muted
-                  />
-                  <canvas
-                    ref={previewCanvasRef}
-                    className="pdf-viewer__ht-canvas"
-                  />
-                </>
-              ) : (
-                <video
-                  ref={handVideoRef}
-                  className="pdf-viewer__ht-video"
-                  playsInline
-                  muted
-                />
-              )}
-            </div>
-
-            {!isPreviewMinimized && headTrackingEnabled && headLiveFrame && (
-              <div className="pdf-viewer__ht-telemetry">
-                <div className="pdf-viewer__ht-angles">
-                  <span>Y: {headLiveFrame.relativeAngles.yaw.toFixed(0)}°</span>
-                  <span>P: {headLiveFrame.relativeAngles.pitch.toFixed(0)}°</span>
-                  <span>R: {headLiveFrame.relativeAngles.roll.toFixed(0)}°</span>
-                </div>
-                {(headThresholds.turnLeft || headThresholds.turnRight) && (
-                  <div className="pdf-viewer__ht-thresholds">
-                    <span>
-                      L: {headThresholds.turnLeft?.toFixed(0) ?? '--'}° · R:{' '}
-                      {headThresholds.turnRight?.toFixed(0) ?? '--'}°
-                    </span>
-                  </div>
-                )}
-                <div className="pdf-viewer__ht-bar">
-                  <div
-                    className="pdf-viewer__ht-bar-fill"
-                    style={{
-                      width: `${Math.round(headLiveFrame.holdProgress * 100)}%`,
-                    }}
-                  />
-                </div>
-                <p className="pdf-viewer__ht-guide">
-                  {!headLiveFrame.faceDetected
-                    ? 'Position your face in view'
-                    : headLiveFrame.gestureState === 'Waiting for return to neutral'
-                    ? 'Return to neutral'
-                    : headLiveFrame.gestureState === 'Cooldown'
-                    ? `Cooldown (${Math.ceil(headLiveFrame.cooldownRemainingMs)}ms)`
-                    : headLiveFrame.gestureState === 'Gesture candidate'
-                    ? 'Hold your position...'
-                    : headLiveFrame.readyForNextGesture
-                    ? 'Ready for gesture'
-                    : 'Waiting for neutral'}
-                </p>
-                {headLastGesture && (
-                  <p className="pdf-viewer__ht-thresholds" style={{ margin: 0 }}>
-                    <span>Last: {headLastGesture}</span>
-                  </p>
-                )}
-              </div>
-            )}
-
-            {!isPreviewMinimized && handTrackingEnabled && (
-              <div className="pdf-viewer__ht-telemetry">
-                {(handThresholds.swipeLeft || handThresholds.swipeRight) && (
-                  <div className="pdf-viewer__ht-thresholds">
-                    <span>
-                      L: {handThresholds.swipeLeft?.toFixed(2) ?? '--'} · R:{' '}
-                      {handThresholds.swipeRight?.toFixed(2) ?? '--'}
-                    </span>
-                  </div>
-                )}
-                <p className="pdf-viewer__ht-guide">
-                  {handStatus === 'starting'
-                    ? 'Starting camera & model...'
-                    : handDetected
-                    ? 'Ready for swipe'
-                    : 'Position one hand in view'}
-                </p>
-                {handLastGesture && (
-                  <p className="pdf-viewer__ht-thresholds" style={{ margin: 0 }}>
-                    <span>Last: {handLastGesture}</span>
-                  </p>
-                )}
-              </div>
-            )}
-          </aside>
-        )}
-
-        {numPages > 0 && (
+            {numPages > 0 && (
               <>
                 <aside
                   ref={thumbnailsContainerRef}
@@ -707,9 +547,8 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
                         }}
                         type="button"
                         onClick={() => goToPage(num)}
-                        className={`pdf-viewer__thumb ${
-                          isActive ? 'pdf-viewer__thumb--active' : ''
-                        }`}
+                        className={`pdf-viewer__thumb ${isActive ? 'pdf-viewer__thumb--active' : ''
+                          }`}
                         aria-label={`Go to ${unitLabelLower} ${num}`}
                         aria-current={isActive ? 'page' : undefined}
                       >
@@ -745,23 +584,21 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
 
         {(headTrackingEnabled || handTrackingEnabled) && (
           <aside
-            className={`pdf-viewer__ht-preview ${
-              isPreviewMinimized ? 'pdf-viewer__ht-preview--minimized' : ''
-            }`}
+            className={`pdf-viewer__ht-preview ${isPreviewMinimized ? 'pdf-viewer__ht-preview--minimized' : ''
+              }`}
             aria-label="Live tracking preview"
           >
             <div className="pdf-viewer__ht-preview-header">
               <span className="pdf-viewer__ht-preview-title">
                 <span
-                  className={`pdf-viewer__ht-dot ${
-                    (headTrackingEnabled && headStatus === 'active') ||
+                  className={`pdf-viewer__ht-dot ${(headTrackingEnabled && headStatus === 'active') ||
                     (handTrackingEnabled && handStatus === 'active')
-                      ? 'pdf-viewer__ht-dot--active'
-                      : (headTrackingEnabled && headStatus === 'no_face') ||
-                        (handTrackingEnabled && handStatus === 'no_hand')
+                    ? 'pdf-viewer__ht-dot--active'
+                    : (headTrackingEnabled && headStatus === 'no_face') ||
+                      (handTrackingEnabled && handStatus === 'no_hand')
                       ? 'pdf-viewer__ht-dot--warn'
                       : ''
-                  }`}
+                    }`}
                   aria-hidden="true"
                 />
                 <span>
@@ -769,13 +606,13 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
                     ? headStatus === 'starting'
                       ? 'Starting camera...'
                       : headStatus === 'no_face'
-                      ? 'Face not detected'
-                      : 'Head Tracking'
+                        ? 'Face not detected'
+                        : 'Head Tracking'
                     : handStatus === 'starting'
-                    ? 'Starting camera...'
-                    : handStatus === 'no_hand'
-                    ? 'Hand not detected'
-                    : 'Hand Tracking'}
+                      ? 'Starting camera...'
+                      : handStatus === 'no_hand'
+                        ? 'Hand not detected'
+                        : 'Hand Tracking'}
                 </span>
               </span>
               <div className="pdf-viewer__ht-preview-actions">
@@ -865,14 +702,14 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
                   {!headLiveFrame.faceDetected
                     ? 'Position your face in view'
                     : headLiveFrame.gestureState === 'Waiting for return to neutral'
-                    ? 'Return to neutral'
-                    : headLiveFrame.gestureState === 'Cooldown'
-                    ? `Cooldown (${Math.ceil(headLiveFrame.cooldownRemainingMs)}ms)`
-                    : headLiveFrame.gestureState === 'Gesture candidate'
-                    ? 'Hold your position...'
-                    : headLiveFrame.readyForNextGesture
-                    ? 'Ready for gesture'
-                    : 'Waiting for neutral'}
+                      ? 'Return to neutral'
+                      : headLiveFrame.gestureState === 'Cooldown'
+                        ? `Cooldown (${Math.ceil(headLiveFrame.cooldownRemainingMs)}ms)`
+                        : headLiveFrame.gestureState === 'Gesture candidate'
+                          ? 'Hold your position...'
+                          : headLiveFrame.readyForNextGesture
+                            ? 'Ready for gesture'
+                            : 'Waiting for neutral'}
                 </p>
                 {headLastGesture && (
                   <p className="pdf-viewer__ht-thresholds" style={{ margin: 0 }}>
@@ -896,8 +733,8 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
                   {handStatus === 'starting'
                     ? 'Starting camera & model...'
                     : handDetected
-                    ? 'Ready for swipe'
-                    : 'Position one hand in view'}
+                      ? 'Ready for swipe'
+                      : 'Position one hand in view'}
                 </p>
                 {handLastGesture && (
                   <p className="pdf-viewer__ht-thresholds" style={{ margin: 0 }}>
@@ -975,9 +812,8 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(
               <button
                 type="button"
                 onClick={() => setFitWidth((prev) => !prev)}
-                className={`pdf-viewer__btn ${
-                  fitWidth ? 'pdf-viewer__btn--active' : ''
-                }`}
+                className={`pdf-viewer__btn ${fitWidth ? 'pdf-viewer__btn--active' : ''
+                  }`}
               >
                 Fit to width
               </button>

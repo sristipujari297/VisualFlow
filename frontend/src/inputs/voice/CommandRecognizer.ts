@@ -1,4 +1,5 @@
-import type { Command, MediaCommand } from '../../../../shared/types/command.types'
+import { parseSpokenNumber, recognizeDocumentCommand } from './documentCommands'
+import { COMMAND_ACTIONS, type Command, type MediaCommand, type WebCommand } from '../../../../shared/types/command.types'
 
 const commands = {
   'next page': { module: 'pdf', action: 'next_page' },
@@ -34,7 +35,37 @@ for (const action of Object.keys(aliases) as MediaCommand['action'][]) {
   for (const phrase of aliases[action]) media.set(phrase, action)
 }
 
-export function recognizeCommand(text: string, source: 'voice' | 'manual'): Command | null {
+const webPhrases: Record<string, WebCommand['action']> = {
+  'scroll left': 'scroll_left', 'scroll right': 'scroll_right', 'move down': 'scroll_down', 'move up': 'scroll_up',
+  'previous webpage': 'go_back', 'next webpage': 'go_forward', 'refresh page': 'reload', 'reload page': 'reload',
+  'open new tab': 'new_tab', 'new tab': 'new_tab', 'next tab': 'next_tab', 'previous tab': 'previous_tab',
+  'first tab': 'first_tab', 'last tab': 'last_tab', 'close current tab': 'close_tab', 'close tab': 'close_tab',
+  'confirm close': 'confirm_close', 'confirm close tab': 'confirm_close', 'cancel close': 'cancel_close',
+  'cancel': 'cancel_close', 'reopen closed tab': 'reopen_tab',
+  'increase playback speed': 'speed_up', 'decrease playback speed': 'speed_down',
+}
+
+export function recognizeCommand(text: string, source: 'voice' | 'manual',
+  context?: 'web' | 'assistant' | 'documents' | 'pdf' | 'ppt'): Command | null {
+  if (context === 'web') {
+    const phrase = text.toLowerCase().trim().replace(/[.,!?]+$/, '').replace(/\s+/g, ' ')
+    const tab = /^(switch to|select) tab(?: (.*))?$/.exec(phrase)
+    if (tab) return { module: 'web', source, action: tab[1] === 'select' ? 'select_tab' : 'switch_tab',
+      target: parseSpokenNumber(tab[2] ?? '') }
+    const edge = /^(?:scroll|go) to (?:the )?(top|bottom)$/.exec(phrase)
+    if (edge) return { module: 'web', source, action: edge[1] === 'top' ? 'scroll_top' : 'scroll_bottom' }
+    if (Object.prototype.hasOwnProperty.call(webPhrases, phrase)) {
+      return { module: 'web', source, action: webPhrases[phrase] }
+    }
+    const base = recognizeCommand(text, source, 'assistant')
+    if (base?.module !== 'media') return base
+    const action = COMMAND_ACTIONS.web.find(value => value === base.action)
+    return action ? { module: 'web', source, action, seconds: base.seconds } : null
+  }
+  if (context) {
+    const document = recognizeDocumentCommand(text, source, context === 'assistant' ? undefined : context)
+    if (document) return document
+  }
   const phrase = text.toLowerCase().replace(/[.,!?;:]+/g, ' ').trim().replace(/\s+/g, ' ')
   if (Object.prototype.hasOwnProperty.call(commands, phrase)) {
     return { ...commands[phrase as keyof typeof commands], source }

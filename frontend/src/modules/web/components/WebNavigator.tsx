@@ -52,7 +52,8 @@ export const WebNavigator: React.FC = () => {
   const isPaused = manualPaused || gesturePaused;
 
   // Release dashboard webcam/MediaPipe while the persistent floating control window owns tracking
-  const tracking = useHandTracking(!isFloatingWindowOpen, {
+  const [cameraEnabled, setCameraEnabled] = useState(!isExtensionBridgeAvailable());
+  const tracking = useHandTracking(cameraEnabled && !isFloatingWindowOpen, {
     enableLocalCursorClick: false,
   });
   const gestureControllerRef = useRef<WebBrowserGestureController>(
@@ -97,11 +98,13 @@ export const WebNavigator: React.FC = () => {
   useEffect(() => {
     void updateActiveTab();
 
-    if (isExtensionBridgeAvailable()) {
+    const refreshControls = () => {
+      if (!isExtensionBridgeAvailable()) return;
       const controlRevision = localControlRevisionRef.current;
       void getExtensionControlState()
         .then((extState) => {
           if (controlRevision !== localControlRevisionRef.current) return;
+          setCameraEnabled(extState.inputs?.handTracking !== false);
           setLiveControlEnabled(extState.controlsEnabled);
           setManualPaused(extState.isPaused);
           authoritativePauseEpochRef.current = Math.max(
@@ -118,10 +121,12 @@ export const WebNavigator: React.FC = () => {
         .catch(() => {});
     }
 
+    refreshControls();
     // Watch for extension bridge attribute injection if it attaches slightly after mount
     const observer = new MutationObserver(() => {
       if (isExtensionBridgeAvailable()) {
         setExtensionInstalled(true);
+        refreshControls();
         void updateActiveTab();
       }
     });
@@ -146,6 +151,7 @@ export const WebNavigator: React.FC = () => {
 
     const handleExtensionState = (event: Event) => {
       const customEvent = event as CustomEvent<{
+        inputs?: { handTracking?: boolean };
         controlsEnabled: boolean;
         isPaused: boolean;
         pauseEpoch: number;
@@ -156,6 +162,7 @@ export const WebNavigator: React.FC = () => {
         customEvent.detail.pauseEpoch >= authoritativePauseEpochRef.current
       ) {
         authoritativePauseEpochRef.current = customEvent.detail.pauseEpoch;
+        if (customEvent.detail.inputs) setCameraEnabled(customEvent.detail.inputs.handTracking !== false);
         setLiveControlEnabled(customEvent.detail.controlsEnabled);
         setManualPaused(customEvent.detail.isPaused);
         if (!customEvent.detail.isPaused) {
@@ -223,9 +230,7 @@ export const WebNavigator: React.FC = () => {
       callbacks: {
         onOpenPalmPauseChange: (holdingPalm) => {
           setGesturePaused(holdingPalm);
-          void syncExtensionControlState({
-            isPaused: manualPaused || holdingPalm,
-          }).catch(() => {});
+          // Keep open-palm tracking pause local to the gesture controller.
           if (holdingPalm && liveControlEnabled) {
             setLastAction('Control Paused (Open Palm)');
             setInteractionFeedback({

@@ -1,4 +1,6 @@
 
+import type { WebRequest, WebResult } from '../../../shared/types/webControl';
+
 export interface InputMethodsState {
   handTracking: boolean;
   headTracking: boolean;
@@ -63,6 +65,9 @@ export type ExtensionRuntimeMessage =
   | { type: 'VF_PING_BRIDGE' }
   | { type: 'VF_STATE_SYNC'; payload: ExtensionControlState }
   | { type: 'VF_BROWSER_COMMAND'; payload: BrowserCommandPayload; panelTargetActiveTab?: boolean; pauseEpoch?: number }
+  | { type: 'VF_WEB_COMMAND'; requestId: string; payload: WebRequest; pauseEpoch?: number }
+  | { type: 'VF_WEB_PAGE'; requestId: string; payload: WebRequest; pauseEpoch?: number }
+  | { type: 'VF_PHOTOS_SEARCH'; requestId: string; query: string }
   | { type: 'VF_GET_ACTIVE_TAB'; panelTargetActiveTab?: boolean }
   | ({ type: 'VF_PAGE_SCROLL'; payload?: PageScrollPayload; panelTargetActiveTab?: boolean; pauseEpoch?: number } & Partial<PageScrollPayload>)
   | { type: 'VF_GET_CLICKABLE_ELEMENTS'; panelTargetActiveTab?: boolean }
@@ -115,6 +120,8 @@ export interface ClickElementResult {
 }
 
 export type WebsiteBridgeRequest =
+  | { source: 'VISUALFLOW_WEB'; type: 'VF_WEB_COMMAND'; requestId: string; payload: WebRequest; pauseEpoch?: number }
+  | { source: 'VISUALFLOW_WEB'; type: 'VF_PHOTOS_SEARCH'; requestId: string; query: string }
   | {
       source: 'VISUALFLOW_WEB';
       type: 'VF_BROWSER_COMMAND';
@@ -228,6 +235,7 @@ export interface WebsiteBridgeResponse {
   requestId: string;
   success: boolean;
   result?:
+    | WebResult
     | BrowserCommandResult
     | {
         success: boolean;
