@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHandTracking } from '../../hooks/useHandTracking';
+import { HeadTracker } from '../../inputs/head/HeadTracker';
 import type { RawHandLandmarkListener } from '../../inputs/hand/HandTracker';
 import { HAND_LANDMARK_CONNECTIONS } from '../../inputs/hand/HandTypes';
 import {
@@ -80,6 +81,17 @@ export const FloatingControlPanel: React.FC = () => {
     }).catch(() => {});
   }, []);
 
+  const [trackingMode, setTrackingMode] = useState<'hand' | 'head'>('hand');
+  const trackingModeRef = useRef(trackingMode);
+  trackingModeRef.current = trackingMode;
+
+  const headTrackerRef = useRef<HeadTracker | null>(null);
+  const [headFaceStatus, setHeadFaceStatus] = useState<
+    'idle' | 'loading' | 'waiting' | 'detected' | 'error'
+  >('idle');
+  const [headFaceError, setHeadFaceError] = useState<string | null>(null);
+  const [headAngles, setHeadAngles] = useState({ yaw: 0, pitch: 0, roll: 0 });
+
   const gestureControllerRef = useRef<WebBrowserGestureController>(
     new WebBrowserGestureController()
   );
@@ -91,12 +103,16 @@ export const FloatingControlPanel: React.FC = () => {
   });
   cursorContextRef.current = {
     liveControlEnabled,
-    isPaused: gesturePaused || pauseStateRef.current.isPaused,
+    isPaused:
+      trackingMode === 'head' ||
+      gesturePaused ||
+      pauseStateRef.current.isPaused,
     isConnected,
     targetTab: activeTabInfo,
   };
   const handleRawLandmarks = useCallback<RawHandLandmarkListener>(
     (leftHand, rightHand) => {
+      if (trackingModeRef.current === 'head') return;
       gestureControllerRef.current.updateCursorFromLandmarks(
         leftHand,
         rightHand,
@@ -116,6 +132,89 @@ export const FloatingControlPanel: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const previewBoxRef = useRef<HTMLDivElement>(null);
   const overlayDragRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      headTrackerRef.current?.dispose();
+      headTrackerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!cameraEnabled || trackingMode !== 'head' || !tracking.isCameraOn) {
+      headTrackerRef.current?.stop();
+      setHeadFaceStatus('idle');
+      setHeadFaceError(null);
+      setHeadAngles({ yaw: 0, pitch: 0, roll: 0 });
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      return;
+    }
+
+    const videoEl = tracking.videoRef.current;
+    if (!videoEl) return;
+
+    let cancelled = false;
+    setHeadFaceStatus('loading');
+    setHeadFaceError(null);
+
+    if (!headTrackerRef.current) {
+      headTrackerRef.current = new HeadTracker();
+    }
+    const tracker = headTrackerRef.current;
+
+    void tracker.startOnExistingVideo(
+      videoEl,
+      (frame) => {
+        if (cancelled || trackingModeRef.current !== 'head') {
+          tracker.stop();
+          return;
+        }
+        setHeadFaceStatus(frame.faceDetected ? 'detected' : 'waiting');
+        setHeadAngles(
+          frame.faceDetected
+            ? frame.rawAngles
+            : { yaw: 0, pitch: 0, roll: 0 }
+        );
+
+        const canvas = canvasRef.current;
+        if (canvas) {
+          const w = videoEl.videoWidth || 320;
+          const h = videoEl.videoHeight || 240;
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.clearRect(0, 0, w, h);
+            if (frame.faceDetected && frame.landmarks) {
+              ctx.fillStyle = 'rgba(122, 28, 56, 0.85)';
+              for (let i = 0; i < frame.landmarks.length; i += 4) {
+                const pt = frame.landmarks[i];
+                ctx.beginPath();
+                ctx.arc((1 - pt.x) * w, pt.y * h, 1.6, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+        }
+      },
+      (err) => {
+        if (cancelled) return;
+        setHeadFaceStatus('error');
+        setHeadFaceError(err);
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      tracker.stop();
+    };
+  }, [cameraEnabled, trackingMode, tracking.isCameraOn, tracking.videoRef]);
 
   useEffect(() => {
     if (!overlayMode) return;
@@ -147,6 +246,89 @@ export const FloatingControlPanel: React.FC = () => {
       setActiveTabTitle('No target tab');
     }
   }, []);
+
+  useEffect(() => {
+    return () => {
+      headTrackerRef.current?.dispose();
+      headTrackerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!cameraEnabled || trackingMode !== 'head' || !tracking.isCameraOn) {
+      headTrackerRef.current?.stop();
+      setHeadFaceStatus('idle');
+      setHeadFaceError(null);
+      setHeadAngles({ yaw: 0, pitch: 0, roll: 0 });
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      return;
+    }
+
+    const videoEl = tracking.videoRef.current;
+    if (!videoEl) return;
+
+    let cancelled = false;
+    setHeadFaceStatus('loading');
+    setHeadFaceError(null);
+
+    if (!headTrackerRef.current) {
+      headTrackerRef.current = new HeadTracker();
+    }
+    const tracker = headTrackerRef.current;
+
+    void tracker.startOnExistingVideo(
+      videoEl,
+      (frame) => {
+        if (cancelled || trackingModeRef.current !== 'head') {
+          tracker.stop();
+          return;
+        }
+        setHeadFaceStatus(frame.faceDetected ? 'detected' : 'waiting');
+        setHeadAngles(
+          frame.faceDetected
+            ? frame.rawAngles
+            : { yaw: 0, pitch: 0, roll: 0 }
+        );
+
+        const canvas = canvasRef.current;
+        if (canvas) {
+          const w = videoEl.videoWidth || 320;
+          const h = videoEl.videoHeight || 240;
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.clearRect(0, 0, w, h);
+            if (frame.faceDetected && frame.landmarks) {
+              ctx.fillStyle = 'rgba(122, 28, 56, 0.85)';
+              for (let i = 0; i < frame.landmarks.length; i += 4) {
+                const pt = frame.landmarks[i];
+                ctx.beginPath();
+                ctx.arc((1 - pt.x) * w, pt.y * h, 1.6, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+        }
+      },
+      (err) => {
+        if (cancelled) return;
+        setHeadFaceStatus('error');
+        setHeadFaceError(err);
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      tracker.stop();
+    };
+  }, [cameraEnabled, trackingMode, tracking.isCameraOn, tracking.videoRef]);
 
   useEffect(() => {
     document.title = 'VisualFlow Floating Control';
@@ -248,6 +430,89 @@ export const FloatingControlPanel: React.FC = () => {
 
   // Draw compact 21-landmark skeleton over the mini camera feed
   useEffect(() => {
+    return () => {
+      headTrackerRef.current?.dispose();
+      headTrackerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!cameraEnabled || trackingMode !== 'head' || !tracking.isCameraOn) {
+      headTrackerRef.current?.stop();
+      setHeadFaceStatus('idle');
+      setHeadFaceError(null);
+      setHeadAngles({ yaw: 0, pitch: 0, roll: 0 });
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      return;
+    }
+
+    const videoEl = tracking.videoRef.current;
+    if (!videoEl) return;
+
+    let cancelled = false;
+    setHeadFaceStatus('loading');
+    setHeadFaceError(null);
+
+    if (!headTrackerRef.current) {
+      headTrackerRef.current = new HeadTracker();
+    }
+    const tracker = headTrackerRef.current;
+
+    void tracker.startOnExistingVideo(
+      videoEl,
+      (frame) => {
+        if (cancelled || trackingModeRef.current !== 'head') {
+          tracker.stop();
+          return;
+        }
+        setHeadFaceStatus(frame.faceDetected ? 'detected' : 'waiting');
+        setHeadAngles(
+          frame.faceDetected
+            ? frame.rawAngles
+            : { yaw: 0, pitch: 0, roll: 0 }
+        );
+
+        const canvas = canvasRef.current;
+        if (canvas) {
+          const w = videoEl.videoWidth || 320;
+          const h = videoEl.videoHeight || 240;
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.clearRect(0, 0, w, h);
+            if (frame.faceDetected && frame.landmarks) {
+              ctx.fillStyle = 'rgba(122, 28, 56, 0.85)';
+              for (let i = 0; i < frame.landmarks.length; i += 4) {
+                const pt = frame.landmarks[i];
+                ctx.beginPath();
+                ctx.arc((1 - pt.x) * w, pt.y * h, 1.6, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+        }
+      },
+      (err) => {
+        if (cancelled) return;
+        setHeadFaceStatus('error');
+        setHeadFaceError(err);
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      tracker.stop();
+    };
+  }, [cameraEnabled, trackingMode, tracking.isCameraOn, tracking.videoRef]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     const container = previewBoxRef.current;
     const video = tracking.videoRef.current;
@@ -333,6 +598,89 @@ export const FloatingControlPanel: React.FC = () => {
   }, [tracking.hands, tracking.isCameraOn, tracking.videoRef]);
 
   // Connect live MediaPipe frames to the existing WebBrowserGestureController + extensionBridge
+  useEffect(() => {
+    return () => {
+      headTrackerRef.current?.dispose();
+      headTrackerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!cameraEnabled || trackingMode !== 'head' || !tracking.isCameraOn) {
+      headTrackerRef.current?.stop();
+      setHeadFaceStatus('idle');
+      setHeadFaceError(null);
+      setHeadAngles({ yaw: 0, pitch: 0, roll: 0 });
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      return;
+    }
+
+    const videoEl = tracking.videoRef.current;
+    if (!videoEl) return;
+
+    let cancelled = false;
+    setHeadFaceStatus('loading');
+    setHeadFaceError(null);
+
+    if (!headTrackerRef.current) {
+      headTrackerRef.current = new HeadTracker();
+    }
+    const tracker = headTrackerRef.current;
+
+    void tracker.startOnExistingVideo(
+      videoEl,
+      (frame) => {
+        if (cancelled || trackingModeRef.current !== 'head') {
+          tracker.stop();
+          return;
+        }
+        setHeadFaceStatus(frame.faceDetected ? 'detected' : 'waiting');
+        setHeadAngles(
+          frame.faceDetected
+            ? frame.rawAngles
+            : { yaw: 0, pitch: 0, roll: 0 }
+        );
+
+        const canvas = canvasRef.current;
+        if (canvas) {
+          const w = videoEl.videoWidth || 320;
+          const h = videoEl.videoHeight || 240;
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.clearRect(0, 0, w, h);
+            if (frame.faceDetected && frame.landmarks) {
+              ctx.fillStyle = 'rgba(122, 28, 56, 0.85)';
+              for (let i = 0; i < frame.landmarks.length; i += 4) {
+                const pt = frame.landmarks[i];
+                ctx.beginPath();
+                ctx.arc((1 - pt.x) * w, pt.y * h, 1.6, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+        }
+      },
+      (err) => {
+        if (cancelled) return;
+        setHeadFaceStatus('error');
+        setHeadFaceError(err);
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      tracker.stop();
+    };
+  }, [cameraEnabled, trackingMode, tracking.isCameraOn, tracking.videoRef]);
+
   useEffect(() => {
     const controller = gestureControllerRef.current;
 
@@ -511,11 +859,63 @@ export const FloatingControlPanel: React.FC = () => {
             {!tracking.isCameraOn && <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 bg-[#3A3237] px-3 text-center text-white">
               {!cameraEnabled ? 'Camera off' : tracking.cameraStatus === 'loading' ? <Loader2 className="h-5 w-5 animate-spin text-pink-400" /> : <><span className="text-[10px]">{tracking.cameraError ?? 'Camera permission required'}</span><button onClick={tracking.retryCamera} className="rounded-full bg-burgundy px-2 py-0.5 text-[10px]">Retry</button></>}
             </div>}
-            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white">{currentGesture}</span>
+            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white">
+              {trackingMode === 'head'
+                ? headFaceStatus === 'loading'
+                  ? 'Loading model...'
+                  : headFaceStatus === 'detected'
+                  ? 'Face detected'
+                  : headFaceStatus === 'error'
+                  ? 'Face error'
+                  : 'Waiting for face'
+                : currentGesture}
+            </span>
           </div>
+          {trackingMode === 'head' && (
+            <div className="mt-1 rounded-lg bg-white/75 px-2 py-1 text-center text-[10px] font-semibold text-ink">
+              Yaw: {headAngles.yaw.toFixed(0)}° | Pitch:{' '}
+              {headAngles.pitch.toFixed(0)}° | Roll: {headAngles.roll.toFixed(0)}°
+            </div>
+          )}
           <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
-            <span className="max-w-[205px] truncate text-muted">{activeTabTitle}</span>
-            <span className="max-w-[95px] truncate font-medium text-burgundy">{lastAction}</span>
+            <span className="max-w-[140px] truncate text-muted">{activeTabTitle}</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setTrackingMode('hand')}
+                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                  trackingMode === 'hand'
+                    ? 'bg-burgundy text-white'
+                    : 'bg-white/70 text-ink'
+                }`}
+              >
+                Hand
+              </button>
+              <button
+                type="button"
+                onClick={() => setTrackingMode('head')}
+                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                  trackingMode === 'head'
+                    ? 'bg-burgundy text-white'
+                    : 'bg-white/70 text-ink'
+                }`}
+              >
+                Head
+              </button>
+            </div>
+            <span className="max-w-[95px] truncate font-medium text-burgundy">
+              {trackingMode === 'head'
+                ? headFaceStatus === 'loading'
+                  ? 'Loading model...'
+                  : headFaceStatus === 'detected'
+                  ? 'Face detected'
+                  : headFaceStatus === 'waiting'
+                  ? 'Waiting for face'
+                  : headFaceStatus === 'error'
+                  ? headFaceError || 'Face detection error'
+                  : 'Head preview'
+                : lastAction}
+            </span>
           </div>
           <div className="mt-1.5 flex gap-1.5">
             <button type="button" className="rounded-lg bg-white px-2 text-[10px] font-semibold text-burgundy"
