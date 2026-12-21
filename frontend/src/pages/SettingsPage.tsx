@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { services } from '../inputs/voice/IntentProcessor'
 import { speakText, stopSpeaking } from '../inputs/voice/TextToSpeech'
 import { useVoiceRecognition } from '../hooks/useVoiceRecognition'
-import { assist } from '../services/assistant'
+import { useAssist } from '../services/assistant'
 import { defaults, languages, save, savesLocally, useSettings, type Settings } from '../services/preferences'
 
 type Keys<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings]
 
 export default function SettingsPage() {
+  const assist = useAssist()
   const prefs = useSettings()
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
   const [message, setMessage] = useState('')

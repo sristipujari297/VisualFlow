@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Navigate,
+  Outlet,
   Route,
   Routes,
   useLocation,
@@ -38,7 +39,7 @@ import {
 } from './hooks/useVoiceRecognition';
 
 import FloatingAssistant from './components/controls/FloatingAssistant';
-import { currentPage } from './services/assistant';
+import { currentPage, type DocumentState } from './services/assistant';
 import { useSettings } from './services/preferences';
 import { stopSpeaking } from './inputs/voice/TextToSpeech';
 
@@ -46,18 +47,27 @@ import { stopSpeaking } from './inputs/voice/TextToSpeech';
 import './dashboard.css';
 import './preferences.css';
 
-function DashboardLayout() {
-  const { hash } = useLocation();
+export function AssistantLayout({ documentState }: { documentState?: DocumentState }) {
+  const location = useLocation();
+  const page = currentPage(location);
+  const voice = useVoiceController(location.pathname + location.hash);
 
-  const [page, setPage] = useState(currentPage);
+  return (
+    <VoiceContext.Provider value={voice}>
+      <Outlet />
+      <FloatingAssistant page={page} documentState={page === 'documents' ? documentState : undefined} />
+    </VoiceContext.Provider>
+  );
+}
+
+function DashboardLayout() {
+  const page = currentPage(useLocation());
   const prefs = useSettings();
-  const voice = useVoiceController();
 
   useEffect(() => {
     stopSpeaking();
-    setPage(currentPage());
     window.scrollTo(0, 0);
-  }, [hash]);
+  }, [page]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -73,27 +83,24 @@ function DashboardLayout() {
   }, [prefs.size, prefs.reduced, prefs.contrast]);
 
   return (
-    <VoiceContext.Provider value={voice}>
-      <div className="app-shell">
-        <Sidebar />
+    <div className="app-shell">
+      <Sidebar />
 
-        {page === 'media' ? (
-          <MediaPage />
-        ) : page === 'search' ? (
-          <SearchPage />
-        ) : page === 'settings' ? (
-          <SettingsPage />
-        ) : (
-          <Dashboard />
-        )}
-      </div>
-
-      <FloatingAssistant page={page} />
-    </VoiceContext.Provider>
+      {page === 'media' ? (
+        <MediaPage />
+      ) : page === 'search' ? (
+        <SearchPage />
+      ) : page === 'settings' ? (
+        <SettingsPage />
+      ) : (
+        <Dashboard />
+      )}
+    </div>
   );
 }
 
 export function App() {
+  const [documentState, setDocumentState] = useState<DocumentState>();
   const [isSidebarCollapsed, setIsSidebarCollapsed] =
     useState(false);
 
@@ -112,88 +119,34 @@ export function App() {
         element={<AuthCallbackPage />}
       />
 
-      {/* Protected setup and calibration */}
-
-      <Route
-        path="/setup"
-        element={
-          <ProtectedRoute>
-            <SetupPage />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path="/calibration"
-        element={
-          <ProtectedRoute>
-            <CalibrationPage />
-          </ProtectedRoute>
-        }
-      />
-
-      {/* Dashboard with voice integration */}
-
-      <Route
-        path="/dashboard"
-        element={
-          <ProtectedRoute>
-            <DashboardLayout />
-          </ProtectedRoute>
-        }
-      />
-
-      {/* Documents with collapsible sidebar */}
-
-      <Route
-        path="/documents"
-        element={
-          <ProtectedRoute>
-            <div className="app-shell">
-              <Sidebar
-                collapsed={isSidebarCollapsed}
-                onToggleCollapse={() =>
-                  setIsSidebarCollapsed((c) => !c)
-                }
-              />
-
-              <DocumentsPage
-                onViewerOpenChange={setIsSidebarCollapsed}
-              />
-            </div>
-          </ProtectedRoute>
-        }
-      />
-
-      {/* Head tracking test */}
-
-      <Route
-        path="/head-tracking-test"
-        element={
-          <ProtectedRoute>
-            <HeadTrackingTestPage />
-          </ProtectedRoute>
-        }
-      />
-
-      {/* Sristi's floating control panel */}
-
-      <Route
-        path="/floating-control"
-        element={<FloatingControlPanel />}
-      />
-
-      {/* Sristi's Web Navigator */}
-
-      <Route
-        element={
-          <ProtectedRoute>
-            <MainLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route path="/web" element={<WebPage />} />
+      <Route element={
+        <ProtectedRoute>
+          <AssistantLayout documentState={documentState} />
+        </ProtectedRoute>
+      }>
+        <Route path="/setup" element={<SetupPage />} />
+        <Route path="/calibration" element={<CalibrationPage />} />
+        <Route path="/dashboard" element={<DashboardLayout />} />
+        <Route path="/documents" element={
+          <div className="app-shell">
+            <Sidebar
+              collapsed={isSidebarCollapsed}
+              onToggleCollapse={() => setIsSidebarCollapsed((c) => !c)}
+            />
+            <DocumentsPage
+              onViewerOpenChange={setIsSidebarCollapsed}
+              onDocumentChange={setDocumentState}
+            />
+          </div>
+        } />
+        <Route path="/head-tracking-test" element={<HeadTrackingTestPage />} />
+        <Route element={<MainLayout />}>
+          <Route path="/web" element={<WebPage />} />
+        </Route>
       </Route>
+
+      {/* The extension panel is a separate embedded surface. */}
+      <Route path="/floating-control" element={<FloatingControlPanel />} />
 
       {/* Fallback for invalid URLs */}
 

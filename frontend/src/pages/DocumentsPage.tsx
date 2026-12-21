@@ -1,3 +1,4 @@
+import { useDocumentCommands } from '../hooks/useDocumentCommands';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Eye,
@@ -33,10 +34,12 @@ function isSupportedDocument(file: File): boolean {
 }
 
 interface DocumentsPageProps {
+  onDocumentChange?: (state?: import('../services/assistant').DocumentState) => void;
   onViewerOpenChange?: (isOpen: boolean) => void;
 }
 
 export default function DocumentsPage({
+  onDocumentChange,
   onViewerOpenChange,
 }: DocumentsPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -120,6 +123,15 @@ export default function DocumentsPage({
   const isPdf = selectedFile?.name.toLowerCase().endsWith('.pdf') ?? false;
   const isPptx = selectedFile?.name.toLowerCase().endsWith('.pptx') ?? false;
 
+  useEffect(() => {
+    onDocumentChange?.(selectedFile ? { viewer: isViewerOpen ? (isPptx ? 'presentation' : 'PDF viewer') : null } : undefined);
+    return () => onDocumentChange?.();
+  }, [selectedFile, isViewerOpen, isPptx, onDocumentChange]);
+
+  const viewerRef = useDocumentCommands(
+    isViewerOpen ? (isPptx ? convertedPdfFile : selectedFile) : null, isPptx ? 'ppt' : 'pdf'
+  );
+
   const handleOpenDocument = async () => {
     if (!selectedFile || isConverting) return;
 
@@ -175,6 +187,7 @@ export default function DocumentsPage({
     if (isPdf) {
       return (
         <PdfViewer
+          ref={viewerRef}
           file={selectedFile}
           documentType="pdf"
           onClose={() => setIsViewerOpen(false)}
@@ -185,6 +198,7 @@ export default function DocumentsPage({
     if (isPptx && convertedPdfFile) {
       return (
         <PdfViewer
+          ref={viewerRef}
           file={convertedPdfFile}
           documentType="ppt"
           displayName={selectedFile.name}

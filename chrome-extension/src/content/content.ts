@@ -1,9 +1,10 @@
 
+import { runWebPageCommand } from './webPageCommands';
 import {
   getClickableElements,
   clickElement,
 } from './clickController';
-import { hideFloatingPanel, showFloatingPanel } from './floatingPanel';
+import { ownsVoicePanel, hideFloatingPanel, showFloatingPanel } from './floatingPanel';
 
 import {
   clickAtRemotePoint,
@@ -117,6 +118,19 @@ import type {
   // Listen for commands from the background service worker.
   chrome.runtime.onMessage.addListener(
     (message, _sender, sendResponse) => {
+      if (message?.type === 'VF_VERIFY_PANEL' && _sender.id === chrome.runtime.id) {
+        sendResponse(ownsVoicePanel(message.panel));
+        return false;
+      }
+      if (message?.type === 'VF_WEB_PAGE') {
+        if (_sender.id !== chrome.runtime.id || window !== window.top) return false;
+        if (!controllerControlsEnabled || controllerPaused || message.pauseEpoch < controllerPauseEpoch) {
+          sendResponse({ success: false, feedback: 'Resume controls or refresh this page.' });
+          return false;
+        }
+        void runWebPageCommand(message.payload).then(sendResponse);
+        return true;
+      }
       if (message?.type === 'VF_FLOATING_PANEL_SHOW') {
         showFloatingPanel(typeof message.dashboardOrigin === 'string' ? message.dashboardOrigin : undefined);
         sendResponse({ success: true });

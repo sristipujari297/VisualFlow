@@ -1,6 +1,9 @@
+import { usePanelVoice } from '../../hooks/useOverlayVoice';
+import { OverlayVoice } from './OverlayVoice';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Mic,
   Hand,
   Loader2,
   Pause,
@@ -38,11 +41,11 @@ export const FloatingControlPanel: React.FC = () => {
   const [lastAction, setLastAction] = useState('Ready');
   const [statusError, setStatusError] = useState<string | null>(null);
   const overlayMode = new URLSearchParams(window.location.search).get('overlay') === '1';
+  const voice = usePanelVoice(overlayMode);
+  const [cameraEnabled, setCameraEnabled] = useState(!overlayMode);
   const [overlayMinimized, setOverlayMinimized] = useState(false);
 
   const isPaused = manualPaused || gesturePaused;
-  const gesturePausedRef = useRef(gesturePaused);
-  gesturePausedRef.current = gesturePaused;
   const pauseStateRef = useRef({ controlsEnabled: liveControlEnabled, isPaused, pauseEpoch: 0 });
   const localControlRevisionRef = useRef(0);
 
@@ -72,7 +75,6 @@ export const FloatingControlPanel: React.FC = () => {
       setExtensionPauseState(authoritative);
       setLiveControlEnabled(authoritative.controlsEnabled);
       if (!authoritative.isPaused) {
-        gesturePausedRef.current = false;
         setGesturePaused(false);
       }
     }).catch(() => {});
@@ -89,7 +91,7 @@ export const FloatingControlPanel: React.FC = () => {
   });
   cursorContextRef.current = {
     liveControlEnabled,
-    isPaused: pauseStateRef.current.isPaused,
+    isPaused: gesturePaused || pauseStateRef.current.isPaused,
     isConnected,
     targetTab: activeTabInfo,
   };
@@ -106,7 +108,7 @@ export const FloatingControlPanel: React.FC = () => {
   gestureControllerRef.current.setRawLandmarkCursorMode(true);
 
   // Reuse existing MediaPipe dual-hand tracking hook directly inside this persistent window
-  const tracking = useHandTracking(true, {
+  const tracking = useHandTracking(cameraEnabled, {
     enableLocalCursorClick: false,
     onLandmarks: handleRawLandmarks,
   });
@@ -150,11 +152,13 @@ export const FloatingControlPanel: React.FC = () => {
     document.title = 'VisualFlow Floating Control';
     void refreshActiveTab();
 
-    if (isExtensionBridgeAvailable()) {
+    const refreshControls = () => {
+      if (!isExtensionBridgeAvailable()) return;
       const controlRevision = localControlRevisionRef.current;
       void getExtensionControlState()
         .then((extState) => {
           if (controlRevision !== localControlRevisionRef.current) return;
+          setCameraEnabled(extState.inputs?.handTracking !== false);
           setLiveControlEnabled(extState.controlsEnabled);
           setManualPaused(extState.isPaused);
           if (extState.pauseEpoch >= pauseStateRef.current.pauseEpoch) {
@@ -165,8 +169,10 @@ export const FloatingControlPanel: React.FC = () => {
         .catch(() => {});
     }
 
+    refreshControls();
     const observer = new MutationObserver(() => {
       if (isExtensionBridgeAvailable()) {
+        refreshControls();
         void refreshActiveTab();
       }
     });
@@ -191,11 +197,13 @@ export const FloatingControlPanel: React.FC = () => {
 
     const handleExtensionState = (event: Event) => {
       const customEvent = event as CustomEvent<{
+        inputs?: { handTracking?: boolean };
         controlsEnabled: boolean;
         isPaused: boolean;
         pauseEpoch: number;
       }>;
       if (customEvent.detail) {
+        if (customEvent.detail.inputs) setCameraEnabled(customEvent.detail.inputs.handTracking !== false);
         setLiveControlEnabled(customEvent.detail.controlsEnabled);
         const previousPauseState = pauseStateRef.current;
         const epochAdvanced = customEvent.detail.pauseEpoch > previousPauseState.pauseEpoch;
@@ -209,12 +217,9 @@ export const FloatingControlPanel: React.FC = () => {
           pauseStateRef.current = customEvent.detail;
           setExtensionPauseState(customEvent.detail);
           if (pauseChanged || epochAdvanced) {
-            if (!customEvent.detail.isPaused || !gesturePausedRef.current) {
-              setManualPaused(customEvent.detail.isPaused);
-            }
+            setManualPaused(customEvent.detail.isPaused);
           }
           if (!customEvent.detail.isPaused) {
-            gesturePausedRef.current = false;
             setGesturePaused(false);
           }
         }
@@ -340,9 +345,8 @@ export const FloatingControlPanel: React.FC = () => {
       targetTab: activeTabInfo,
       callbacks: {
         onOpenPalmPauseChange: (holdingPalm) => {
-          gesturePausedRef.current = holdingPalm;
           setGesturePaused(holdingPalm);
-          updateSharedControlState({ isPaused: manualPaused || holdingPalm });
+          // A held palm pauses gestures locally. Manual pause remains global.
           if (holdingPalm && liveControlEnabled) {
             setLastAction('Paused (Open Palm)');
           } else if (!holdingPalm && liveControlEnabled && !manualPaused) {
@@ -384,7 +388,6 @@ export const FloatingControlPanel: React.FC = () => {
     isConnected,
     activeTabInfo,
     pointingProgress,
-    updateSharedControlState,
   ]);
 
   const handleToggleLiveControl = () => {
@@ -423,6 +426,7 @@ export const FloatingControlPanel: React.FC = () => {
   const handleCloseWindow = () => {
     gestureControllerRef.current.reset();
     if (overlayMode) {
+      if (voice.state.enabled) voice.request('stop');
       window.parent.postMessage({
         source: 'VISUALFLOW_FLOATING_PANEL',
         type: 'CLOSE',
@@ -480,30 +484,32 @@ export const FloatingControlPanel: React.FC = () => {
     }, '*');
 
     return (
-      <div className="w-[320px] overflow-hidden rounded-[14px] border border-white/90 bg-gradient-to-b from-[#FAF0F4] via-[#F5EFF7] to-[#EFEAF5] p-2 font-sans text-ink shadow-2xl">
+      <div className="w-full max-h-screen overflow-y-auto overflow-x-hidden rounded-[14px] border border-white/90 bg-gradient-to-b from-[#FAF0F4] via-[#F5EFF7] to-[#EFEAF5] p-2 font-sans text-ink shadow-2xl">
         <header
           onPointerDown={startOverlayDrag}
           onPointerMove={moveOverlayDrag}
           onPointerUp={endOverlayDrag}
           onPointerCancel={endOverlayDrag}
-          className="mb-1.5 flex h-7 touch-none items-center justify-between rounded-lg bg-white/90 px-2.5"
+          className="sticky top-0 z-30 mb-1.5 flex h-7 touch-none items-center justify-between rounded-lg bg-white/90 px-2.5"
           title="Drag to reposition"
         >
           <span className="font-serif text-[13px] font-semibold">Visual<span className="italic text-burgundy">Flow</span></span>
           <div className="flex items-center gap-1">
-            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] text-muted">{tracking.handCount ? `${tracking.handCount} hand${tracking.handCount > 1 ? 's' : ''}` : 'Camera live'}</span>
+            {voice.state.enabled && <Mic size={14} aria-label={voice.state.status}
+              className={voice.state.status === 'Listening' ? 'text-burgundy motion-safe:animate-pulse' : 'text-muted'} />}
+            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] text-muted">{!tracking.isCameraOn ? 'Camera off' : tracking.handCount ? `${tracking.handCount} hand${tracking.handCount > 1 ? 's' : ''}` : 'Camera live'}</span>
             <button type="button" onClick={toggleMinimized} className="grid h-6 w-6 place-items-center rounded-md text-muted hover:bg-blush/60" aria-label={overlayMinimized ? 'Expand controller' : 'Minimize controller'}>
               {overlayMinimized ? '□' : '−'}
             </button>
             <button type="button" onClick={handleCloseWindow} className="grid h-6 w-6 place-items-center rounded-md text-muted hover:bg-blush/60 hover:text-burgundy" aria-label="Close controller"><X className="h-3.5 w-3.5" /></button>
           </div>
         </header>
-        {!overlayMinimized && <>
+        <div hidden={overlayMinimized}>
           <div ref={previewBoxRef} className="relative h-[142px] w-full overflow-hidden rounded-lg border border-line/70 bg-[#2B2629]">
             <video ref={tracking.videoRef} autoPlay playsInline muted aria-label="Live webcam preview" style={{ transform: 'scaleX(-1)' }} className="block h-full w-full object-cover" />
             <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 h-full w-full" />
             {!tracking.isCameraOn && <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 bg-[#3A3237] px-3 text-center text-white">
-              {tracking.cameraStatus === 'loading' ? <Loader2 className="h-5 w-5 animate-spin text-pink-400" /> : <><span className="text-[10px]">{tracking.cameraError ?? 'Camera permission required'}</span><button onClick={tracking.retryCamera} className="rounded-full bg-burgundy px-2 py-0.5 text-[10px]">Retry</button></>}
+              {!cameraEnabled ? 'Camera off' : tracking.cameraStatus === 'loading' ? <Loader2 className="h-5 w-5 animate-spin text-pink-400" /> : <><span className="text-[10px]">{tracking.cameraError ?? 'Camera permission required'}</span><button onClick={tracking.retryCamera} className="rounded-full bg-burgundy px-2 py-0.5 text-[10px]">Retry</button></>}
             </div>}
             <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white">{currentGesture}</span>
           </div>
@@ -512,10 +518,17 @@ export const FloatingControlPanel: React.FC = () => {
             <span className="max-w-[95px] truncate font-medium text-burgundy">{lastAction}</span>
           </div>
           <div className="mt-1.5 flex gap-1.5">
-            <button onClick={handleToggleLiveControl} className={`flex-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-white ${liveControlEnabled && !isPaused ? 'bg-[#7A1E3A]' : 'bg-[#817983]'}`}>{liveControlEnabled && !isPaused ? 'Live On' : 'Live Off'}</button>
-            <button onClick={handleTogglePause} disabled={!liveControlEnabled} className="flex-1 rounded-lg bg-[#982949] px-2 py-1 text-[10px] font-semibold text-white disabled:opacity-50">{isPaused ? 'Resume' : 'Pause'}</button>
+            <button type="button" className="rounded-lg bg-white px-2 text-[10px] font-semibold text-burgundy"
+              onClick={() => {
+                const handTracking = !cameraEnabled;
+                setCameraEnabled(handTracking);
+                void syncExtensionControlState({ inputs: { handTracking } }).catch(() => setLastAction('Camera setting local'));
+              }}>{cameraEnabled ? 'Stop camera' : 'Start camera'}</button>
+            <button onClick={handleToggleLiveControl} className={`flex-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-white ${liveControlEnabled && !isPaused ? 'bg-[#7A1E3A]' : 'bg-[#817983]'}`}>{gesturePaused && !manualPaused && liveControlEnabled ? 'Gestures paused' : liveControlEnabled && !manualPaused ? 'Live On' : 'Live Off'}</button>
+            <button onClick={handleTogglePause} aria-label={isPaused ? 'Resume controls' : 'Pause controls'} disabled={!liveControlEnabled} className="flex-1 rounded-lg bg-[#982949] px-2 py-1 text-[10px] font-semibold text-white disabled:opacity-50">{isPaused ? 'Resume' : 'Pause'}</button>
           </div>
-        </>}
+          <OverlayVoice {...voice} />
+        </div>
       </div>
     );
   }

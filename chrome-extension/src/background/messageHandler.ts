@@ -1,4 +1,6 @@
 
+import { handleWebCommand } from './webCommands';
+import { searchPhotos } from './photosSearch';
 import {
   ActiveTabInfo,
   DEFAULT_CONTROL_STATE,
@@ -31,6 +33,7 @@ async function getActionStateCheck(message: ExtensionRuntimeMessage): Promise<{
     ...(stored[CONTROL_STATE_STORAGE_KEY] as Partial<typeof DEFAULT_CONTROL_STATE> | undefined),
   };
   const actionTypes = [
+    'VF_WEB_COMMAND',
     'VF_BROWSER_COMMAND',
     'VF_PAGE_SCROLL',
     'VF_CLICK_ELEMENT',
@@ -331,6 +334,13 @@ export async function handleRuntimeMessage(
         return await executeBrowserCommand(message.payload, senderTabId);
       }
 
+      case 'VF_WEB_COMMAND':
+        return await handleWebCommand(message, sender, isControllableWebUrl, sendTabMessageOnce);
+      case 'VF_PHOTOS_SEARCH':
+        if (actionState.state.isPaused || !actionState.state.controlsEnabled) {
+          return { success: false, error: 'VisualFlow is paused. Resume controls to search.' };
+        }
+        return await searchPhotos(message, sender);
       case 'VF_GET_ACTIVE_TAB': {
         const hasWebsitePermission = await chrome.permissions.contains({
           origins: ['http://*/*', 'https://*/*'],

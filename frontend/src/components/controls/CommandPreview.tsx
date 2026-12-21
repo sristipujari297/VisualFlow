@@ -2,15 +2,16 @@ import { recognizeSearch } from '../../inputs/voice/IntentProcessor'
 import { useEffect, useState } from 'react'
 import { recognizeCommand } from '../../inputs/voice/CommandRecognizer'
 import { useVoiceRecognition } from '../../hooks/useVoiceRecognition'
-import { assist } from '../../services/assistant'
+import { useAssist } from '../../services/assistant'
 import { useSettings } from '../../services/preferences'
 import { buildYouTubeSearchUrl } from '../../services/youtubeSearch'
 import { speakText } from '../../inputs/voice/TextToSpeech'
 import type { Command } from '../../../../shared/types/command.types'
-import { interactionEngine } from '../../interaction/InteractionEngine'
+import { InteractionEngine } from '../../interaction/InteractionEngine'
 
 
 export default function CommandPreview() {
+  const assist = useAssist()
   const [feedback, setFeedback] = useState('')
   const [transcript, setTranscript] = useState('')
   const [youtubeUrl, setYouTubeUrl] = useState<string | null>(null)
@@ -21,6 +22,7 @@ export default function CommandPreview() {
   })
   const isListening = mic.listening
   const [pendingCommand, setPendingCommand] = useState<Command | null>(null)
+  const [interactionEngine] = useState(() => new InteractionEngine())
   const [testSlide, setTestSlide] = useState(1)
 
 useEffect(() => {
@@ -31,7 +33,7 @@ useEffect(() => {
     setTestSlide((current) => Math.min(3, Math.max(1, current + direction)))
   })
   return () => { release(); interactionEngine.setActiveModule(null) }
-}, [])
+}, [interactionEngine])
 
   function previewCommand(phrase: string, source: 'voice' | 'manual') {
    setPendingCommand(null)
