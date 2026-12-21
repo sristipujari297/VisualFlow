@@ -24,7 +24,9 @@ import {
   closeFloatingWindow,
   getActiveTab,
   getExtensionControlState,
+  type HeadCalibrationBridgePayload,
   isExtensionBridgeAvailable,
+  requestHeadCalibration,
   requestWebsitePermission,
   setExtensionPauseState,
   syncExtensionControlState,
@@ -91,6 +93,12 @@ export const FloatingControlPanel: React.FC = () => {
   >('idle');
   const [headFaceError, setHeadFaceError] = useState<string | null>(null);
   const [headAngles, setHeadAngles] = useState({ yaw: 0, pitch: 0, roll: 0 });
+  const [headCalibStatus, setHeadCalibStatus] = useState<
+    'idle' | 'loading' | 'loaded' | 'unavailable' | 'failed'
+  >('idle');
+  const [headCalib, setHeadCalib] = useState<HeadCalibrationBridgePayload | null>(
+    null
+  );
 
   const gestureControllerRef = useRef<WebBrowserGestureController>(
     new WebBrowserGestureController()
@@ -132,6 +140,38 @@ export const FloatingControlPanel: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const previewBoxRef = useRef<HTMLDivElement>(null);
   const overlayDragRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (trackingMode !== 'head') return;
+    let cancelled = false;
+    setHeadCalibStatus('loading');
+
+    void requestHeadCalibration()
+      .then((payload) => {
+        if (cancelled) return;
+        if (!payload) {
+          setHeadCalibStatus('failed');
+          setHeadCalib(null);
+          return;
+        }
+        if (!payload.enabled || !payload.neutralAngles || !payload.config) {
+          setHeadCalibStatus('unavailable');
+          setHeadCalib(null);
+          return;
+        }
+        setHeadCalib(payload);
+        setHeadCalibStatus('loaded');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setHeadCalibStatus('failed');
+        setHeadCalib(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [trackingMode]);
 
   useEffect(() => {
     return () => {
@@ -246,6 +286,38 @@ export const FloatingControlPanel: React.FC = () => {
       setActiveTabTitle('No target tab');
     }
   }, []);
+
+  useEffect(() => {
+    if (trackingMode !== 'head') return;
+    let cancelled = false;
+    setHeadCalibStatus('loading');
+
+    void requestHeadCalibration()
+      .then((payload) => {
+        if (cancelled) return;
+        if (!payload) {
+          setHeadCalibStatus('failed');
+          setHeadCalib(null);
+          return;
+        }
+        if (!payload.enabled || !payload.neutralAngles || !payload.config) {
+          setHeadCalibStatus('unavailable');
+          setHeadCalib(null);
+          return;
+        }
+        setHeadCalib(payload);
+        setHeadCalibStatus('loaded');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setHeadCalibStatus('failed');
+        setHeadCalib(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [trackingMode]);
 
   useEffect(() => {
     return () => {
@@ -430,6 +502,38 @@ export const FloatingControlPanel: React.FC = () => {
 
   // Draw compact 21-landmark skeleton over the mini camera feed
   useEffect(() => {
+    if (trackingMode !== 'head') return;
+    let cancelled = false;
+    setHeadCalibStatus('loading');
+
+    void requestHeadCalibration()
+      .then((payload) => {
+        if (cancelled) return;
+        if (!payload) {
+          setHeadCalibStatus('failed');
+          setHeadCalib(null);
+          return;
+        }
+        if (!payload.enabled || !payload.neutralAngles || !payload.config) {
+          setHeadCalibStatus('unavailable');
+          setHeadCalib(null);
+          return;
+        }
+        setHeadCalib(payload);
+        setHeadCalibStatus('loaded');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setHeadCalibStatus('failed');
+        setHeadCalib(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [trackingMode]);
+
+  useEffect(() => {
     return () => {
       headTrackerRef.current?.dispose();
       headTrackerRef.current = null;
@@ -598,6 +702,38 @@ export const FloatingControlPanel: React.FC = () => {
   }, [tracking.hands, tracking.isCameraOn, tracking.videoRef]);
 
   // Connect live MediaPipe frames to the existing WebBrowserGestureController + extensionBridge
+  useEffect(() => {
+    if (trackingMode !== 'head') return;
+    let cancelled = false;
+    setHeadCalibStatus('loading');
+
+    void requestHeadCalibration()
+      .then((payload) => {
+        if (cancelled) return;
+        if (!payload) {
+          setHeadCalibStatus('failed');
+          setHeadCalib(null);
+          return;
+        }
+        if (!payload.enabled || !payload.neutralAngles || !payload.config) {
+          setHeadCalibStatus('unavailable');
+          setHeadCalib(null);
+          return;
+        }
+        setHeadCalib(payload);
+        setHeadCalibStatus('loaded');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setHeadCalibStatus('failed');
+        setHeadCalib(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [trackingMode]);
+
   useEffect(() => {
     return () => {
       headTrackerRef.current?.dispose();
@@ -845,7 +981,17 @@ export const FloatingControlPanel: React.FC = () => {
           <div className="flex items-center gap-1">
             {voice.state.enabled && <Mic size={14} aria-label={voice.state.status}
               className={voice.state.status === 'Listening' ? 'text-burgundy motion-safe:animate-pulse' : 'text-muted'} />}
-            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] text-muted">{!tracking.isCameraOn ? 'Camera off' : tracking.handCount ? `${tracking.handCount} hand${tracking.handCount > 1 ? 's' : ''}` : 'Camera live'}</span>
+            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] text-muted">
+              {!tracking.isCameraOn
+                ? 'Camera off'
+                : trackingMode === 'head'
+                ? headFaceStatus === 'detected'
+                  ? 'Face detected'
+                  : 'No face'
+                : tracking.handCount
+                ? `${tracking.handCount} hand${tracking.handCount > 1 ? 's' : ''}`
+                : 'Camera live'}
+            </span>
             <button type="button" onClick={toggleMinimized} className="grid h-6 w-6 place-items-center rounded-md text-muted hover:bg-blush/60" aria-label={overlayMinimized ? 'Expand controller' : 'Minimize controller'}>
               {overlayMinimized ? '□' : '−'}
             </button>
@@ -872,9 +1018,58 @@ export const FloatingControlPanel: React.FC = () => {
             </span>
           </div>
           {trackingMode === 'head' && (
-            <div className="mt-1 rounded-lg bg-white/75 px-2 py-1 text-center text-[10px] font-semibold text-ink">
-              Yaw: {headAngles.yaw.toFixed(0)}° | Pitch:{' '}
-              {headAngles.pitch.toFixed(0)}° | Roll: {headAngles.roll.toFixed(0)}°
+            <div className="mt-1 space-y-0.5 rounded-lg bg-white/75 px-2 py-1 text-[10px] text-ink">
+              <div className="text-center font-semibold">
+                Raw: Y {headAngles.yaw.toFixed(0)}° | P{' '}
+                {headAngles.pitch.toFixed(0)}° | R {headAngles.roll.toFixed(0)}°
+              </div>
+              {headCalibStatus === 'loaded' && headCalib?.neutralAngles && (
+                <>
+                  <div className="text-center font-semibold text-burgundy">
+                    Rel: Y{' '}
+                    {(headAngles.yaw - headCalib.neutralAngles.yaw).toFixed(0)}°
+                    | P{' '}
+                    {(headAngles.pitch - headCalib.neutralAngles.pitch).toFixed(
+                      0
+                    )}
+                    ° | R{' '}
+                    {(headAngles.roll - headCalib.neutralAngles.roll).toFixed(0)}
+                    °
+                  </div>
+                  <div className="truncate text-center text-[9.5px] text-muted">
+                    Neutral: Y {headCalib.neutralAngles.yaw.toFixed(0)}° P{' '}
+                    {headCalib.neutralAngles.pitch.toFixed(0)}° R{' '}
+                    {headCalib.neutralAngles.roll.toFixed(0)}° · Up{' '}
+                    {headCalib.config?.perGestureThresholds?.lookUp?.toFixed(0) ??
+                      '--'}
+                    ° Dn{' '}
+                    {headCalib.config?.perGestureThresholds?.lookDown?.toFixed(
+                      0
+                    ) ?? '--'}
+                    ° TL{' '}
+                    {headCalib.config?.perGestureThresholds?.tiltLeft?.toFixed(
+                      0
+                    ) ?? '--'}
+                    ° TR{' '}
+                    {headCalib.config?.perGestureThresholds?.tiltRight?.toFixed(
+                      0
+                    ) ?? '--'}
+                    °
+                  </div>
+                </>
+              )}
+              <div className="text-center text-[9.5px] text-muted">
+                Calibration:{' '}
+                {headCalibStatus === 'loading'
+                  ? 'Loading...'
+                  : headCalibStatus === 'loaded'
+                  ? 'Loaded'
+                  : headCalibStatus === 'unavailable'
+                  ? 'Unavailable'
+                  : headCalibStatus === 'failed'
+                  ? 'Connection failed'
+                  : 'Idle'}
+              </div>
             </div>
           )}
           <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">

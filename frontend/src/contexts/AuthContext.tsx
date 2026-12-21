@@ -9,6 +9,16 @@ import type { ReactNode } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
 
 import { supabase } from '../services/supabase';
+import {
+  buildPersonalisedGestureConfig,
+  type HeadCalibrationSession,
+} from '../inputs/head/HeadCalibration';
+import {
+  getCalibrationRecord,
+  validateHeadCalibrationRecord,
+} from '../services/calibrationService';
+import { publishHeadCalibration } from '../services/extensionBridge';
+import { getUserProfile } from '../services/profileService';
 
 interface AuthContextType {
     user: User | null;
@@ -42,6 +52,72 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
 
     }, []);
+
+    // Centralised calibration sync for the authenticated top-level VisualFlow tab
+    useEffect(() => {
+        if (loading) return;
+        // Never allow the unauthenticated cross-site iframe to clear saved calibration
+        if (window.self !== window.top) return;
+
+        if (!user) {
+            void publishHeadCalibration({ enabled: false });
+            return;
+        }
+
+        let cancelled = false;
+        const uid = user.id;
+
+        void Promise.all([
+            getUserProfile(uid),
+            getCalibrationRecord<HeadCalibrationSession>(uid, 'head'),
+        ])
+            .then(([profile, headRecord]) => {
+                if (cancelled) return;
+                console.log('[Head Calibration] Calibration record retrieved', {
+                    enabled: profile.head_tracking_enabled,
+                    status: headRecord?.status ?? 'none',
+                });
+
+                if (
+                    profile.head_tracking_enabled &&
+                    headRecord?.status === 'completed'
+                ) {
+                    const validated = validateHeadCalibrationRecord(headRecord);
+                    if (validated.ok && validated.session.neutral) {
+                        console.log('[Head Calibration] Calibration validation successful');
+                        const personalised = buildPersonalisedGestureConfig(
+                            validated.session
+                        );
+                        void publishHeadCalibration({
+                            enabled: true,
+                            neutralAngles: validated.session.neutral.neutralAngles,
+                            config: {
+                                ...personalised,
+                                neutralDeadZone: Math.max(
+                                    5,
+                                    personalised.neutralDeadZone ?? 5
+                                ),
+                            },
+                        });
+                        return;
+                    }
+                    console.log('[Head Calibration] Calibration validation failed');
+                }
+
+                void publishHeadCalibration({ enabled: false });
+            })
+            .catch((err) => {
+                if (cancelled) return;
+                console.error(
+                    '[Head Calibration] Failed to retrieve calibration from Supabase:',
+                    err
+                );
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [user, loading]);
 
     const signInWithGoogle = async () => {
 

@@ -117,6 +117,8 @@ type BridgeRequestType =
   | 'VF_CLOSE_FLOATING_WINDOW'
   | 'VF_GET_FLOATING_WINDOW_STATUS'
   | 'VF_MOVE_FLOATING_WINDOW'
+  | 'VF_SET_HEAD_CALIBRATION'
+  | 'VF_GET_HEAD_CALIBRATION'
 
 interface BridgeResponse {
   source: 'VISUALFLOW_EXTENSION';
@@ -671,4 +673,50 @@ export function isExtensionBridgeAvailable(): boolean {
       'data-visualflow-extension'
     ) === 'installed'
   );
+}
+
+export interface HeadCalibrationBridgePayload {
+  enabled: boolean;
+  neutralAngles?: { yaw: number; pitch: number; roll: number };
+  config?: {
+    neutralDeadZone?: number;
+    holdDurationMs?: number;
+    cooldownMs?: number;
+    perGestureThresholds?: {
+      turnLeft?: number;
+      turnRight?: number;
+      lookUp?: number;
+      lookDown?: number;
+      tiltLeft?: number;
+      tiltRight?: number;
+    };
+    enabledGestures?: Record<string, boolean>;
+  };
+}
+
+export async function publishHeadCalibration(
+  payload: HeadCalibrationBridgePayload | null
+): Promise<void> {
+  if (typeof window === 'undefined') return;
+  console.log('[Head Calibration] Calibration publishing request sent', {
+    enabled: Boolean(payload?.enabled),
+  });
+  try {
+    await sendBridgeRequest('VF_SET_HEAD_CALIBRATION', { payload });
+    console.log('[Head Calibration] Storage write acknowledged');
+  } catch (err) {
+    console.error('[Head Calibration] Failed to publish calibration:', err);
+  }
+}
+
+export async function requestHeadCalibration(): Promise<HeadCalibrationBridgePayload | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    const res = await sendBridgeRequest('VF_GET_HEAD_CALIBRATION');
+    console.log('[Head Calibration] Calibration retrieval acknowledged');
+    return ((res as { result?: HeadCalibrationBridgePayload }).result) ?? null;
+  } catch (err) {
+    console.error('[Head Calibration] Failed to retrieve calibration:', err);
+    return null;
+  }
 }
