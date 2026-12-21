@@ -190,7 +190,9 @@ export default function DocumentsPage({
           ref={viewerRef}
           file={selectedFile}
           documentType="pdf"
-          onClose={() => setIsViewerOpen(false)}
+          onClose={() => {
+            setIsViewerOpen(false);
+          }}
         />
       );
     }
@@ -202,7 +204,9 @@ export default function DocumentsPage({
           file={convertedPdfFile}
           documentType="ppt"
           displayName={selectedFile.name}
-          onClose={() => setIsViewerOpen(false)}
+          onClose={() => {
+            setIsViewerOpen(false);
+          }}
         />
       );
     }
@@ -247,9 +251,8 @@ export default function DocumentsPage({
       </header>
 
       <div
-        className={`documents-dropzone ${
-          isDragging ? 'documents-dropzone--active' : ''
-        }`}
+        className={`documents-dropzone ${isDragging ? 'documents-dropzone--active' : ''
+          }`}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
