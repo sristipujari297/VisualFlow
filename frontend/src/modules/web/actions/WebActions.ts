@@ -24,6 +24,7 @@ const ACTION_COOLDOWN_MS = {
   click: 1300,
   pause: 1400,
 } as const;
+const SWIPE_ACTION_COOLDOWN_MS = 750;
 
 const POINT_DWELL_MS = 900;
 const POINT_DWELL_MAX_DRIFT = 0.055;
@@ -417,7 +418,7 @@ export class WebBrowserGestureController {
     // Swipe Up / Down -> Scroll Up / Down
     if (
       (activeGesture.id === 'swipe-up' || activeGesture.id === 'swipe-down') &&
-      now - this.lastScrollAt >= ACTION_COOLDOWN_MS.scroll
+      now - this.lastScrollAt >= SWIPE_ACTION_COOLDOWN_MS
     ) {
       this.lastScrollAt = now;
       const command = activeGesture.id === 'swipe-up' ? 'SCROLL_UP' : 'SCROLL_DOWN';
@@ -438,7 +439,7 @@ export class WebBrowserGestureController {
     // Swipe Left / Right -> Browser Back / Forward
     if (
       (activeGesture.id === 'swipe-left' || activeGesture.id === 'swipe-right') &&
-      now - this.lastNavigationAt >= ACTION_COOLDOWN_MS.navigation
+      now - this.lastNavigationAt >= SWIPE_ACTION_COOLDOWN_MS
     ) {
       this.lastNavigationAt = now;
       const command = activeGesture.id === 'swipe-left' ? 'GO_BACK' : 'GO_FORWARD';
