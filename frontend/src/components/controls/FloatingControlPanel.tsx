@@ -22,12 +22,14 @@ import {
 import {
   ActiveTabInfo,
   closeFloatingWindow,
+  executeBrowserCommand,
   getActiveTab,
   getExtensionControlState,
   type HeadCalibrationBridgePayload,
   isExtensionBridgeAvailable,
   requestHeadCalibration,
   requestWebsitePermission,
+  scrollWebpage,
   setExtensionPauseState,
   syncExtensionControlState,
 } from '../../services/extensionBridge';
@@ -99,6 +101,10 @@ export const FloatingControlPanel: React.FC = () => {
   const [headCalib, setHeadCalib] = useState<HeadCalibrationBridgePayload | null>(
     null
   );
+  const [headGestureState, setHeadGestureState] = useState<string>('Waiting for neutral');
+  const [headHoldProgress, setHeadHoldProgress] = useState<number>(0);
+  const [headCooldownMs, setHeadCooldownMs] = useState<number>(0);
+  const [headLastRecognised, setHeadLastRecognised] = useState<string | null>(null);
 
   const gestureControllerRef = useRef<WebBrowserGestureController>(
     new WebBrowserGestureController()
@@ -109,6 +115,121 @@ export const FloatingControlPanel: React.FC = () => {
     isConnected,
     targetTab: activeTabInfo,
   });
+
+  const headControlContextRef = useRef({
+    trackingMode,
+    liveControlEnabled,
+    isPaused: gesturePaused || pauseStateRef.current.isPaused,
+    isConnected,
+    targetTab: activeTabInfo,
+    hasValidCalibration: headCalibStatus === 'loaded',
+  });
+  headControlContextRef.current = {
+    trackingMode,
+    liveControlEnabled,
+    isPaused: gesturePaused || pauseStateRef.current.isPaused,
+    isConnected,
+    targetTab: activeTabInfo,
+    hasValidCalibration: headCalibStatus === 'loaded',
+  };
+
+  const handleHeadConfirmedGesture = useCallback((movement: string) => {
+    if (
+      movement !== 'Look Up' &&
+      movement !== 'Look Down' &&
+      movement !== 'Tilt Left' &&
+      movement !== 'Tilt Right'
+    ) {
+      return;
+    }
+
+    const {
+      trackingMode: mode,
+      liveControlEnabled: live,
+      isPaused: paused,
+      isConnected: connected,
+      targetTab,
+      hasValidCalibration,
+    } = headControlContextRef.current;
+
+    console.log('[HeadControl] Recognised gesture:', {
+      movement,
+      trackingMode: mode,
+      liveControlEnabled: live,
+      isPaused: paused,
+      isConnected: connected,
+      hasTargetTab: Boolean(targetTab?.tabId),
+      hasValidCalibration,
+    });
+
+    if (mode !== 'head') {
+      console.log('[HeadControl] Blocked: not in head mode');
+      return;
+    }
+
+    if (!hasValidCalibration) {
+      console.log('[HeadControl] Blocked: calibration not loaded');
+      return;
+    }
+
+    if (!live || paused) {
+      console.log('[HeadControl] Blocked: live control off or paused');
+      setHeadLastRecognised(`${movement} — Live Control off`);
+      return;
+    }
+
+    if (!connected || !targetTab?.tabId) {
+      console.log('[HeadControl] Blocked: not connected or no target tab');
+      setHeadLastRecognised(`${movement} — No target tab`);
+      return;
+    }
+
+    if (movement === 'Look Up') {
+      console.log('[HeadControl] Dispatching SCROLL_UP');
+      scrollWebpage({ command: 'SCROLL_UP', amount: 360, smooth: true })
+        .then((res) => {
+          console.log('[HeadControl] SCROLL_UP result:', res);
+          setHeadLastRecognised('Look Up → Scrolled Up');
+        })
+        .catch((err) => {
+          console.error('[HeadControl] SCROLL_UP error:', err);
+          setHeadLastRecognised('Look Up — Command failed');
+        });
+    } else if (movement === 'Look Down') {
+      console.log('[HeadControl] Dispatching SCROLL_DOWN');
+      scrollWebpage({ command: 'SCROLL_DOWN', amount: 360, smooth: true })
+        .then((res) => {
+          console.log('[HeadControl] SCROLL_DOWN result:', res);
+          setHeadLastRecognised('Look Down → Scrolled Down');
+        })
+        .catch((err) => {
+          console.error('[HeadControl] SCROLL_DOWN error:', err);
+          setHeadLastRecognised('Look Down — Command failed');
+        });
+    } else if (movement === 'Tilt Left') {
+      console.log('[HeadControl] Dispatching GO_BACK');
+      executeBrowserCommand({ type: 'GO_BACK', tabId: targetTab.tabId })
+        .then((res) => {
+          console.log('[HeadControl] GO_BACK result:', res);
+          setHeadLastRecognised('Tilt Left → Navigated Back');
+        })
+        .catch((err) => {
+          console.error('[HeadControl] GO_BACK error:', err);
+          setHeadLastRecognised('Tilt Left — Command failed');
+        });
+    } else if (movement === 'Tilt Right') {
+      console.log('[HeadControl] Dispatching GO_FORWARD');
+      executeBrowserCommand({ type: 'GO_FORWARD', tabId: targetTab.tabId })
+        .then((res) => {
+          console.log('[HeadControl] GO_FORWARD result:', res);
+          setHeadLastRecognised('Tilt Right → Navigated Forward');
+        })
+        .catch((err) => {
+          console.error('[HeadControl] GO_FORWARD error:', err);
+          setHeadLastRecognised('Tilt Right — Command failed');
+        });
+    }
+  }, []);
   cursorContextRef.current = {
     liveControlEnabled,
     isPaused:
@@ -206,6 +327,18 @@ export const FloatingControlPanel: React.FC = () => {
     }
     const tracker = headTrackerRef.current;
 
+    if (headCalibStatus === 'loaded' && headCalib?.neutralAngles && headCalib?.config) {
+      tracker.setNeutralAngles(headCalib.neutralAngles);
+      tracker.updateConfig({
+        ...headCalib.config,
+        enabledGestures: {
+          ...headCalib.config.enabledGestures,
+          'Turn Left': false,
+          'Turn Right': false,
+        },
+      });
+    }
+
     void tracker.startOnExistingVideo(
       videoEl,
       (frame) => {
@@ -219,6 +352,12 @@ export const FloatingControlPanel: React.FC = () => {
             ? frame.rawAngles
             : { yaw: 0, pitch: 0, roll: 0 }
         );
+        setHeadGestureState(frame.gestureState);
+        setHeadHoldProgress(frame.holdProgress);
+        setHeadCooldownMs(frame.cooldownRemainingMs);
+        if (frame.confirmedGesture) {
+          handleHeadConfirmedGesture(frame.confirmedGesture.movement);
+        }
 
         const canvas = canvasRef.current;
         if (canvas) {
@@ -254,7 +393,14 @@ export const FloatingControlPanel: React.FC = () => {
       cancelled = true;
       tracker.stop();
     };
-  }, [cameraEnabled, trackingMode, tracking.isCameraOn, tracking.videoRef]);
+  }, [
+    cameraEnabled,
+    trackingMode,
+    tracking.isCameraOn,
+    tracking.videoRef,
+    headCalibStatus,
+    headCalib,
+  ]);
 
   useEffect(() => {
     if (!overlayMode) return;
@@ -352,6 +498,18 @@ export const FloatingControlPanel: React.FC = () => {
     }
     const tracker = headTrackerRef.current;
 
+    if (headCalibStatus === 'loaded' && headCalib?.neutralAngles && headCalib?.config) {
+      tracker.setNeutralAngles(headCalib.neutralAngles);
+      tracker.updateConfig({
+        ...headCalib.config,
+        enabledGestures: {
+          ...headCalib.config.enabledGestures,
+          'Turn Left': false,
+          'Turn Right': false,
+        },
+      });
+    }
+
     void tracker.startOnExistingVideo(
       videoEl,
       (frame) => {
@@ -365,6 +523,12 @@ export const FloatingControlPanel: React.FC = () => {
             ? frame.rawAngles
             : { yaw: 0, pitch: 0, roll: 0 }
         );
+        setHeadGestureState(frame.gestureState);
+        setHeadHoldProgress(frame.holdProgress);
+        setHeadCooldownMs(frame.cooldownRemainingMs);
+        if (frame.confirmedGesture) {
+          handleHeadConfirmedGesture(frame.confirmedGesture.movement);
+        }
 
         const canvas = canvasRef.current;
         if (canvas) {
@@ -400,7 +564,14 @@ export const FloatingControlPanel: React.FC = () => {
       cancelled = true;
       tracker.stop();
     };
-  }, [cameraEnabled, trackingMode, tracking.isCameraOn, tracking.videoRef]);
+  }, [
+    cameraEnabled,
+    trackingMode,
+    tracking.isCameraOn,
+    tracking.videoRef,
+    headCalibStatus,
+    headCalib,
+  ]);
 
   useEffect(() => {
     document.title = 'VisualFlow Floating Control';
@@ -566,6 +737,18 @@ export const FloatingControlPanel: React.FC = () => {
     }
     const tracker = headTrackerRef.current;
 
+    if (headCalibStatus === 'loaded' && headCalib?.neutralAngles && headCalib?.config) {
+      tracker.setNeutralAngles(headCalib.neutralAngles);
+      tracker.updateConfig({
+        ...headCalib.config,
+        enabledGestures: {
+          ...headCalib.config.enabledGestures,
+          'Turn Left': false,
+          'Turn Right': false,
+        },
+      });
+    }
+
     void tracker.startOnExistingVideo(
       videoEl,
       (frame) => {
@@ -579,6 +762,12 @@ export const FloatingControlPanel: React.FC = () => {
             ? frame.rawAngles
             : { yaw: 0, pitch: 0, roll: 0 }
         );
+        setHeadGestureState(frame.gestureState);
+        setHeadHoldProgress(frame.holdProgress);
+        setHeadCooldownMs(frame.cooldownRemainingMs);
+        if (frame.confirmedGesture) {
+          handleHeadConfirmedGesture(frame.confirmedGesture.movement);
+        }
 
         const canvas = canvasRef.current;
         if (canvas) {
@@ -614,7 +803,14 @@ export const FloatingControlPanel: React.FC = () => {
       cancelled = true;
       tracker.stop();
     };
-  }, [cameraEnabled, trackingMode, tracking.isCameraOn, tracking.videoRef]);
+  }, [
+    cameraEnabled,
+    trackingMode,
+    tracking.isCameraOn,
+    tracking.videoRef,
+    headCalibStatus,
+    headCalib,
+  ]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -767,6 +963,18 @@ export const FloatingControlPanel: React.FC = () => {
     }
     const tracker = headTrackerRef.current;
 
+    if (headCalibStatus === 'loaded' && headCalib?.neutralAngles && headCalib?.config) {
+      tracker.setNeutralAngles(headCalib.neutralAngles);
+      tracker.updateConfig({
+        ...headCalib.config,
+        enabledGestures: {
+          ...headCalib.config.enabledGestures,
+          'Turn Left': false,
+          'Turn Right': false,
+        },
+      });
+    }
+
     void tracker.startOnExistingVideo(
       videoEl,
       (frame) => {
@@ -780,6 +988,12 @@ export const FloatingControlPanel: React.FC = () => {
             ? frame.rawAngles
             : { yaw: 0, pitch: 0, roll: 0 }
         );
+        setHeadGestureState(frame.gestureState);
+        setHeadHoldProgress(frame.holdProgress);
+        setHeadCooldownMs(frame.cooldownRemainingMs);
+        if (frame.confirmedGesture) {
+          handleHeadConfirmedGesture(frame.confirmedGesture.movement);
+        }
 
         const canvas = canvasRef.current;
         if (canvas) {
@@ -815,7 +1029,14 @@ export const FloatingControlPanel: React.FC = () => {
       cancelled = true;
       tracker.stop();
     };
-  }, [cameraEnabled, trackingMode, tracking.isCameraOn, tracking.videoRef]);
+  }, [
+    cameraEnabled,
+    trackingMode,
+    tracking.isCameraOn,
+    tracking.videoRef,
+    headCalibStatus,
+    headCalib,
+  ]);
 
   useEffect(() => {
     const controller = gestureControllerRef.current;
@@ -1070,6 +1291,30 @@ export const FloatingControlPanel: React.FC = () => {
                   ? 'Connection failed'
                   : 'Idle'}
               </div>
+              {headCalibStatus === 'loaded' && (
+                <div className="mt-1 flex items-center justify-between gap-2 border-t border-black/10 pt-1 text-[9.5px]">
+                  <span className="truncate font-medium text-burgundy">
+                    {headCooldownMs > 0
+                      ? `Cooldown (${Math.ceil(headCooldownMs)}ms)`
+                      : headHoldProgress > 0
+                      ? `Hold (${Math.round(headHoldProgress * 100)}%)`
+                      : headGestureState}
+                    {headLastRecognised ? ` · ${headLastRecognised}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (headTrackerRef.current?.captureNeutral()) {
+                        setHeadLastRecognised('Neutral recentered');
+                      }
+                    }}
+                    disabled={headFaceStatus !== 'detected'}
+                    className="rounded bg-white px-1.5 py-0.5 text-[9.5px] font-semibold text-burgundy disabled:opacity-40"
+                  >
+                    Recenter
+                  </button>
+                </div>
+              )}
             </div>
           )}
           <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
