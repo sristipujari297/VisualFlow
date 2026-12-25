@@ -153,6 +153,96 @@ export class HeadTracker {
     this.rafId = requestAnimationFrame(loop);
   }
 
+  /**
+   * Processes frames from an externally managed <video> element without
+   * calling getUserMedia or taking ownership of its MediaStream.
+   */
+  async startOnExistingVideo(
+    videoElement: HTMLVideoElement,
+    onFrame: (frame: HeadTrackingFrame) => void,
+    onError: (message: string) => void
+  ): Promise<void> {
+    if (this.isRunning) return;
+
+    try {
+      if (!this.landmarker) {
+        this.landmarker = await createHeadFaceLandmarker();
+      }
+    } catch {
+      onError('Failed to load the MediaPipe Face Landmarker model.');
+      return;
+    }
+
+    this.videoEl = videoElement;
+    this.isRunning = true;
+    this.lastVideoTime = -1;
+    this.detector.reset();
+
+    const loop = () => {
+      if (!this.isRunning || !this.videoEl || !this.landmarker) return;
+
+      if (
+        !this.isProcessingFrame &&
+        this.videoEl.readyState >= 2 &&
+        this.videoEl.currentTime !== this.lastVideoTime
+      ) {
+        this.isProcessingFrame = true;
+        this.lastVideoTime = this.videoEl.currentTime;
+
+        const nowMs = performance.now();
+        const result = this.landmarker.detectForVideo(this.videoEl, nowMs);
+        const matrix = result.facialTransformationMatrixes?.[0]?.data;
+        const landmarks = result.faceLandmarks?.[0] ?? null;
+
+        if (matrix && landmarks) {
+          const rawAngles = extractHeadAnglesFromMatrix(matrix);
+          this.latestRawAngles = rawAngles;
+          const relativeAngles: HeadAngles = {
+            yaw: rawAngles.yaw - this.neutralOffset.yaw,
+            pitch: rawAngles.pitch - this.neutralOffset.pitch,
+            roll: rawAngles.roll - this.neutralOffset.roll,
+          };
+          const resultFields = this.detector.processFrame(
+            true,
+            relativeAngles,
+            nowMs
+          );
+          onFrame({
+            faceDetected: true,
+            rawAngles,
+            relativeAngles,
+            ...resultFields,
+            landmarks,
+            timestampMs: nowMs,
+          });
+        } else {
+          this.latestRawAngles = null;
+          const resultFields = this.detector.processFrame(
+            false,
+            ZERO_ANGLES,
+            nowMs
+          );
+          onFrame({
+            faceDetected: false,
+            rawAngles: { ...ZERO_ANGLES },
+            relativeAngles: { ...ZERO_ANGLES },
+            ...resultFields,
+            landmarks: null,
+            timestampMs: nowMs,
+          });
+        }
+
+        this.isProcessingFrame = false;
+      }
+
+      if (this.isRunning) {
+        this.rafId = requestAnimationFrame(loop);
+      }
+    };
+
+    this.rafId = requestAnimationFrame(loop);
+  }
+
   captureNeutral(): boolean {
     if (!this.latestRawAngles) return false;
     this.neutralOffset = { ...this.latestRawAngles };

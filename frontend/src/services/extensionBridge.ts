@@ -117,25 +117,27 @@ type BridgeRequestType =
   | 'VF_CLOSE_FLOATING_WINDOW'
   | 'VF_GET_FLOATING_WINDOW_STATUS'
   | 'VF_MOVE_FLOATING_WINDOW'
+  | 'VF_SET_HEAD_CALIBRATION'
+  | 'VF_GET_HEAD_CALIBRATION'
 
 interface BridgeResponse {
   source: 'VISUALFLOW_EXTENSION';
   requestId: string;
   success: boolean;
   result?:
-    | WebResult
-    | BrowserCommandResult
-    | {
-        success: boolean;
-        tab: ActiveTabInfo;
-      }
-    | PageScrollResult
-    | GetClickableElementsResult
-    | ClickElementResult
-    | RemoteCursorResult
-    | ExtensionControlStateSnapshot
-    | { success: boolean; granted: boolean; error?: string }
-    | FloatingWindowStatus;
+  | WebResult
+  | BrowserCommandResult
+  | {
+    success: boolean;
+    tab: ActiveTabInfo;
+  }
+  | PageScrollResult
+  | GetClickableElementsResult
+  | ClickElementResult
+  | RemoteCursorResult
+  | ExtensionControlStateSnapshot
+  | { success: boolean; granted: boolean; error?: string }
+  | FloatingWindowStatus;
   error?: string;
 }
 
@@ -288,7 +290,7 @@ export async function sendWebCommand(payload: WebRequest): Promise<WebResult> {
   const response = await sendBridgeRequest('VF_WEB_COMMAND', { payload })
   const result = response.result
   if (!result || !('feedback' in result) || typeof result.feedback !== 'string' ||
-      response.success !== result.success) {
+    response.success !== result.success) {
     throw new Error(response.error || 'Web command unconfirmed. Reload the extension and refresh VisualFlow.')
   }
   return result
@@ -297,7 +299,7 @@ export async function sendWebCommand(payload: WebRequest): Promise<WebResult> {
 export async function submitPhotosSearch(query: string): Promise<void> {
   const response = await sendBridgeRequest('VF_PHOTOS_SEARCH', { query });
   if (!response.success || !response.result || !('submitted' in response.result) ||
-      response.result.submitted !== true) {
+    response.result.submitted !== true) {
     throw new Error(response.error || 'Could not confirm Google Photos submission.');
   }
 }
@@ -559,7 +561,7 @@ export async function syncExtensionControlState(
         pauseEpoch:
           current.pauseEpoch +
           (patch.isPaused !== undefined && patch.isPaused !== current.isPaused ||
-          patch.controlsEnabled !== undefined && patch.controlsEnabled !== current.controlsEnabled
+            patch.controlsEnabled !== undefined && patch.controlsEnabled !== current.controlsEnabled
             ? 1
             : 0),
       };
@@ -600,8 +602,8 @@ export async function requestWebsitePermission(): Promise<boolean> {
   if (!response.success || !result?.granted) {
     throw new Error(
       response.error ||
-        result?.error ||
-        'Click the VisualFlow extension icon in the Chrome toolbar and select "Enable Website Access".'
+      result?.error ||
+      'Click the VisualFlow extension icon in the Chrome toolbar and select "Enable Website Access".'
     );
   }
   return true;
@@ -671,4 +673,50 @@ export function isExtensionBridgeAvailable(): boolean {
       'data-visualflow-extension'
     ) === 'installed'
   );
+}
+
+export interface HeadCalibrationBridgePayload {
+  enabled: boolean;
+  neutralAngles?: { yaw: number; pitch: number; roll: number };
+  config?: {
+    neutralDeadZone?: number;
+    holdDurationMs?: number;
+    cooldownMs?: number;
+    perGestureThresholds?: {
+      turnLeft?: number;
+      turnRight?: number;
+      lookUp?: number;
+      lookDown?: number;
+      tiltLeft?: number;
+      tiltRight?: number;
+    };
+    enabledGestures?: Record<string, boolean>;
+  };
+}
+
+export async function publishHeadCalibration(
+  payload: HeadCalibrationBridgePayload | null
+): Promise<void> {
+  if (typeof window === 'undefined') return;
+  console.log('[Head Calibration] Calibration publishing request sent', {
+    enabled: Boolean(payload?.enabled),
+  });
+  try {
+    await sendBridgeRequest('VF_SET_HEAD_CALIBRATION', { payload });
+    console.log('[Head Calibration] Storage write acknowledged');
+  } catch (err) {
+    console.error('[Head Calibration] Failed to publish calibration:', err);
+  }
+}
+
+export async function requestHeadCalibration(): Promise<HeadCalibrationBridgePayload | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    const res = await sendBridgeRequest('VF_GET_HEAD_CALIBRATION');
+    console.log('[Head Calibration] Calibration retrieval acknowledged');
+    return ((res as { result?: HeadCalibrationBridgePayload }).result) ?? null;
+  } catch (err) {
+    console.error('[Head Calibration] Failed to retrieve calibration:', err);
+    return null;
+  }
 }

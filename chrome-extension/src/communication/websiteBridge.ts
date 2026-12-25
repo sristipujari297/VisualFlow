@@ -126,6 +126,8 @@ import {
         'VF_CLOSE_FLOATING_WINDOW',
         'VF_GET_FLOATING_WINDOW_STATUS',
         'VF_MOVE_FLOATING_WINDOW',
+        'VF_SET_HEAD_CALIBRATION',
+        'VF_GET_HEAD_CALIBRATION',
       ] as const;
 
       if (
@@ -220,6 +222,70 @@ import {
           typeof request.normY !== 'number' ||
           typeof request.visible !== 'boolean')
       ) {
+        return;
+      }
+
+      const rawType = (request as { type: string }).type;
+      if (rawType === 'VF_SET_HEAD_CALIBRATION') {
+        console.log('[Head Calibration] Extension received request (SET)');
+        void chrome.storage.local
+          .set({
+            visualflow_head_calibration:
+              (request as { payload?: unknown }).payload ?? null,
+          })
+          .then(() => {
+            console.log('[Head Calibration] Storage write successful');
+            window.postMessage(
+              {
+                source: 'VISUALFLOW_EXTENSION',
+                requestId: request.requestId,
+                success: true,
+              },
+              window.location.origin
+            );
+          })
+          .catch((err) => {
+            console.error('[Head Calibration] Storage write failed', err);
+            window.postMessage(
+              {
+                source: 'VISUALFLOW_EXTENSION',
+                requestId: request.requestId,
+                success: false,
+                error: 'Failed to save head calibration to extension storage.',
+              },
+              window.location.origin
+            );
+          });
+        return;
+      }
+
+      if (rawType === 'VF_GET_HEAD_CALIBRATION') {
+        console.log('[Head Calibration] Extension received request (GET)');
+        void chrome.storage.local
+          .get('visualflow_head_calibration')
+          .then((res) => {
+            window.postMessage(
+              {
+                source: 'VISUALFLOW_EXTENSION',
+                requestId: request.requestId,
+                success: true,
+                result: res.visualflow_head_calibration ?? null,
+              },
+              window.location.origin
+            );
+          })
+          .catch((err) => {
+            console.error('[Head Calibration] Storage read failed', err);
+            window.postMessage(
+              {
+                source: 'VISUALFLOW_EXTENSION',
+                requestId: request.requestId,
+                success: false,
+                error: 'Failed to read head calibration from extension storage.',
+              },
+              window.location.origin
+            );
+          });
         return;
       }
 
