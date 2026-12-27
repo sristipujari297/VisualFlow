@@ -90,7 +90,7 @@ export class SwipeDetector {
       state.samples.shift();
     }
 
-    if (timestamp >= state.cooldownUntil && state.samples.length >= 4) {
+    if (timestamp >= state.cooldownUntil && state.samples.length >= 3) {
       const first = state.samples[0];
       const last = state.samples[state.samples.length - 1];
       const dt = last.timestamp - first.timestamp;

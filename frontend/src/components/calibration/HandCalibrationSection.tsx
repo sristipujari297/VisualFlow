@@ -640,7 +640,47 @@ export const HandCalibrationSection: React.FC<HandCalibrationSectionProps> = ({
           )}
         </div>
 
-        <div className="cal-camera-status-row">
+        <div className={`cal-camera-guidance ${currentSpec ? 'cal-camera-guidance--illustrated' : ''}`}>
+        {currentSpec?.id === 'swipe-right' && (
+          <div className="cal-swipe-demo" role="img" aria-label="Swipe right hand gesture animation">
+            <span className="cal-swipe-trail" aria-hidden="true" />
+            <img className="cal-swipe-hand" src="/images/swipe-right.gif" alt="" />
+          </div>
+        )}
+        {currentSpec?.id === 'swipe-left' && (
+          <div className="cal-swipe-demo cal-swipe-demo--left" role="img" aria-label="Swipe left hand gesture animation">
+            <span className="cal-swipe-trail cal-swipe-trail--left" aria-hidden="true" />
+            <img className="cal-swipe-hand cal-swipe-hand--left" src="/images/swipe-left.gif" alt="" />
+          </div>
+        )}
+        {currentSpec?.id === 'swipe-up' && (
+          <div className="cal-swipe-demo cal-swipe-demo--up" role="img" aria-label="Swipe up hand gesture animation">
+            <img className="cal-swipe-hand cal-swipe-hand--up" src="/images/swipe-up.gif" alt="" />
+            <svg className="cal-swipe-direction-arrow" viewBox="0 0 32 48" aria-hidden="true" focusable="false">
+              <path d="M16 43V6M5 17 16 6l11 11" />
+            </svg>
+          </div>
+        )}
+        {currentSpec?.id === 'swipe-down' && (
+          <div className="cal-swipe-demo cal-swipe-demo--down" role="img" aria-label="Swipe down hand gesture animation">
+            <img className="cal-swipe-hand cal-swipe-hand--down" src="/images/swipe-down.gif" alt="" />
+            <svg className="cal-swipe-direction-arrow cal-swipe-direction-arrow--down" viewBox="0 0 32 48" aria-hidden="true" focusable="false">
+              <path d="M16 43V6M5 17 16 6l11 11" />
+            </svg>
+          </div>
+        )}
+        {currentSpec?.id === 'pointing' && (
+          <div className="cal-swipe-demo" role="img" aria-label="Pointing finger hand illustration">
+            <img src="/images/pointing-finger.png" alt="" />
+          </div>
+        )}
+        {currentSpec?.id === 'open-palm' && (
+          <div className="cal-swipe-demo" role="img" aria-label="Open palm hand illustration">
+            <img src="/images/open-palm.png" alt="" />
+          </div>
+        )}
+
+        <div className={`cal-camera-status-row ${currentSpec && !cameraEnabled ? 'cal-camera-status-row--illustrated-idle' : ''}`}>
           <div className="cal-camera-status">
             <span
               className={`cal-status-dot ${
@@ -676,6 +716,7 @@ export const HandCalibrationSection: React.FC<HandCalibrationSectionProps> = ({
             </button>
           )}
         </div>
+        </div>
       </div>
 
       <div className="cal-details-col">
@@ -684,7 +725,11 @@ export const HandCalibrationSection: React.FC<HandCalibrationSectionProps> = ({
             Step {activeStepIndex + 1} of {TOTAL_STEPS}
           </span>
           <h2 className="cal-gesture-title">
-            {currentSpec ? currentSpec.label : 'Hand detection'}
+            {currentSpec?.id === 'swipe-right'
+              ? 'Swipe Right (Right Hand)'
+              : currentSpec?.id === 'swipe-left'
+                ? 'Swipe Left (Left Hand)'
+              : currentSpec ? currentSpec.label : 'Hand detection'}
           </h2>
           <p className="cal-gesture-instructions">
             {currentSpec

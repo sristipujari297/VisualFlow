@@ -237,6 +237,19 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  align-self: stretch;
+}
+
+.cal-camera-guidance {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 12px;
+}
+
+.cal-camera-guidance--illustrated {
+  flex: 1;
+  justify-content: center;
 }
 
 .cal-camera-placeholder {
@@ -496,7 +509,174 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  width: 100%;
   gap: 12px;
+}
+
+.cal-camera-status-row--illustrated-idle {
+  justify-content: center;
+}
+
+.cal-swipe-demo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  align-self: center;
+  width: 148px;
+  height: 96px;
+  overflow: hidden;
+  color: #171717;
+}
+
+.cal-swipe-demo--left {
+  justify-content: flex-end;
+}
+
+.cal-swipe-demo--up {
+  align-items: flex-end;
+}
+
+.cal-swipe-demo--down {
+  align-items: flex-start;
+}
+
+.cal-swipe-demo img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 6px;
+}
+
+.cal-swipe-direction-arrow {
+  position: absolute;
+  z-index: 2;
+  top: 24px;
+  right: 4px;
+  width: 32px;
+  height: 48px;
+  fill: none;
+  stroke: #171717;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cal-swipe-direction-arrow--down {
+  transform: rotate(180deg);
+}
+
+.cal-swipe-trail {
+  position: absolute;
+  left: 6px;
+  top: 47px;
+  width: 20px;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 -7px currentColor, 0 7px currentColor;
+}
+
+.cal-swipe-hand {
+  animation: cal-swipe-right 1.7s ease-in-out infinite;
+}
+
+.cal-swipe-hand--left {
+  animation-name: cal-swipe-left;
+}
+
+.cal-swipe-hand--up {
+  animation-name: cal-swipe-up;
+}
+
+.cal-swipe-hand--down {
+  animation-name: cal-swipe-down;
+}
+
+.cal-swipe-trail--left {
+  left: auto;
+  right: 6px;
+}
+
+.cal-swipe-trail--up {
+  left: auto;
+  right: 10px;
+  top: 38px;
+  width: 3px;
+  height: 20px;
+  box-shadow: -7px 0 currentColor, 7px 0 currentColor;
+  animation-name: cal-swipe-trail-up;
+}
+
+.cal-swipe-trail--down {
+  left: auto;
+  right: 10px;
+  top: 38px;
+  width: 3px;
+  height: 20px;
+  box-shadow: -7px 0 currentColor, 7px 0 currentColor;
+  animation-name: cal-swipe-trail-down;
+}
+
+.cal-swipe-trail {
+  animation: cal-swipe-trail 1.7s ease-in-out infinite;
+}
+
+@keyframes cal-swipe-right {
+  0%, 12% { transform: translateX(0); }
+  65%, 82% { transform: translateX(20px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes cal-swipe-left {
+  0%, 12% { transform: translateX(0); }
+  65%, 82% { transform: translateX(-20px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes cal-swipe-up {
+  0%, 12% { transform: translateY(0); }
+  65%, 82% { transform: translateY(-12px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes cal-swipe-down {
+  0%, 12% { transform: translateY(0); }
+  65%, 82% { transform: translateY(12px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes cal-swipe-trail {
+  0%, 15% { opacity: 0.08; transform: translateX(0); }
+  55% { opacity: 0.48; transform: translateX(7px); }
+  85%, 100% { opacity: 0.08; transform: translateX(11px); }
+}
+
+@keyframes cal-swipe-trail-up {
+  0%, 15% { opacity: 0.08; transform: translateY(0); }
+  55% { opacity: 0.48; transform: translateY(-7px); }
+  85%, 100% { opacity: 0.08; transform: translateY(-11px); }
+}
+
+@keyframes cal-swipe-trail-down {
+  0%, 15% { opacity: 0.08; transform: translateY(0); }
+  55% { opacity: 0.48; transform: translateY(7px); }
+  85%, 100% { opacity: 0.08; transform: translateY(11px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-swipe-hand,
+  .cal-swipe-trail {
+    animation: none;
+  }
+
+  .cal-swipe-hand { transform: translateX(20px); }
+  .cal-swipe-hand--left { transform: translateX(-20px); }
+  .cal-swipe-hand--up { transform: translateY(-12px); }
+  .cal-swipe-hand--down { transform: translateY(12px); }
 }
 
 .cal-status-dot--active {
