@@ -21,6 +21,7 @@ export function usePanelVoice(enabled: boolean) {
     function update(event: MessageEvent) {
       const packet = receive(event)
       if (packet?.type !== 'state') return
+      console.log('[VF-VOICE-DEBUG] usePanelVoice state response received', { status: packet.state.status, enabled: packet.state.enabled })
       setState(packet.state)
       clearTimeout(expiry)
       expiry = window.setTimeout(() => setState(disconnected), 4500)
@@ -39,7 +40,13 @@ export function usePanelVoice(enabled: boolean) {
       send({ type: 'detach' })
     }
   }, [enabled])
-  return { state, request: (type: VoiceAction) => send({ type }) }
+  return {
+    state,
+    request: (type: VoiceAction) => {
+      console.log('[VF-VOICE-DEBUG] usePanelVoice sending request', { type })
+      send({ type })
+    },
+  }
 }
 
 type Mic = ReturnType<typeof useVoiceRecognition>
@@ -96,21 +103,48 @@ export function useControllerVoice(web: boolean, mic: Mic, processing: boolean, 
         controller.setContinuous(packet.type === 'handsOn')
         return
       }
-      if (controller.listening || latest.current.snapshot.status === 'Controls paused') return
+      console.log('[VF-VOICE-DEBUG] useControllerVoice start request received', {
+        listening: controller.listening,
+        status: latest.current.snapshot.status,
+        visibilityState: document.visibilityState,
+        hasFocus: document.hasFocus(),
+        userActivationActive: (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive,
+      })
+      if (controller.listening || latest.current.snapshot.status === 'Controls paused') {
+        console.log('[VF-VOICE-DEBUG] useControllerVoice early return: already listening or controls paused', {
+          listening: controller.listening,
+          status: latest.current.snapshot.status,
+        })
+        return
+      }
       const ticket = ++generation
+      console.log('[VF-VOICE-DEBUG] useControllerVoice before getExtensionControlState', { ticket, generation })
       const state = await getExtensionControlState().catch(() => null)
-      if (!state || ticket !== generation) return
+      console.log('[VF-VOICE-DEBUG] useControllerVoice after getExtensionControlState', { state, ticket, generation })
+      if (!state || ticket !== generation) {
+        console.log('[VF-VOICE-DEBUG] useControllerVoice early return: !state or ticket mismatch', { hasState: Boolean(state), ticket, generation })
+        return
+      }
       apply(state)
-      if (ticket !== generation) return
+      if (ticket !== generation) {
+        console.log('[VF-VOICE-DEBUG] useControllerVoice early return: ticket mismatch after apply(state)', { ticket, generation })
+        return
+      }
       const permission = await navigator.permissions?.query({ name: 'microphone' as PermissionName }).catch(() => undefined)
-      if (ticket !== generation || latest.current.mic.listening) return
+      console.log('[VF-VOICE-DEBUG] useControllerVoice after permissions.query', { permissionState: permission?.state, ticket, generation, listening: latest.current.mic.listening })
+      if (ticket !== generation || latest.current.mic.listening) {
+        console.log('[VF-VOICE-DEBUG] useControllerVoice early return: ticket mismatch or already listening after permissions.query', { ticket, generation, listening: latest.current.mic.listening })
+        return
+      }
       if (permission?.state !== 'granted') {
+        console.log('[VF-VOICE-DEBUG] useControllerVoice early return: mic permission not granted', { permissionState: permission?.state })
         setNotice(permission?.state === 'denied' ? 'Permission denied. Allow microphone access in Web Navigator.' :
           'Open Web Navigator, click Start listening and allow microphone access.')
         return
       }
       remote.current = true
       setLast({ label: '', feedback: '' })
+      console.log('[VF-VOICE-DEBUG] useControllerVoice calling mic.start()')
       latest.current.mic.start()
     }
     const refresh = () => {

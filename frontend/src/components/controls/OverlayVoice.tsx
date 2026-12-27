@@ -22,7 +22,11 @@ export function OverlayVoice({ state, request }: ReturnType<typeof usePanelVoice
     <div className="my-1 flex items-center justify-between">
       <button type="button" className="rounded-lg bg-burgundy px-3 py-1 font-semibold text-white disabled:opacity-50"
         disabled={offline || (!state.enabled && state.status === 'Controls paused')}
-        onClick={e => { if (e.isTrusted) request(state.enabled ? 'stop' : 'start') }}>
+        onClick={e => {
+          const action = state.enabled ? 'stop' : 'start'
+          console.log('[VF-VOICE-DEBUG] OverlayVoice button clicked', { isTrusted: e.isTrusted, action })
+          if (e.isTrusted) request(action)
+        }}>
         {state.enabled ? 'Stop Voice' : 'Start Voice'}
       </button>
       <label className="flex items-center gap-1"><input type="checkbox" role="switch"

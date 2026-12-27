@@ -6,8 +6,6 @@ import {
   Home,
   FileText,
   Globe,
-  Mail,
-  Image,
   Crosshair,
   Settings,
   Square,
@@ -49,18 +47,6 @@ const primaryNavItems: NavItem[] = [
     label: 'Web Navigator',
     icon: <Globe />,
     to: '/web',
-  },
-  {
-    id: 'email',
-    label: 'Email',
-    icon: <Mail />,
-    disabled: true,
-  },
-  {
-    id: 'photos',
-    label: 'Photos',
-    icon: <Image />,
-    disabled: true,
   },
   {
     id: 'search',
