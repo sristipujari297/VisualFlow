@@ -94,8 +94,10 @@ export function useVoiceController(route: string) {
           setMessage('Recognition unavailable. Activate the microphone in Web Navigator.')
           stop()
         }, 15000)
+        console.log('[VF-VOICE-DEBUG] useVoiceRecognition calling listenForCommand (SpeechRecognition.start)')
         abort = listenForCommand({
           onStart() {
+            console.log('[VF-VOICE-DEBUG] useVoiceRecognition onStart')
             window.clearTimeout(startup)
             if (active && !failed && !heard) setRecognizing(true)
           },
@@ -117,6 +119,7 @@ export function useVoiceController(route: string) {
             receivers.current[ownerRef.current]?.(phrase)
           },
           onError(message, code) {
+            console.log('[VF-VOICE-DEBUG] useVoiceRecognition onError', { code, message, active })
             if (!active) return
             window.clearTimeout(startup)
             setRecognizing(false)
@@ -125,6 +128,7 @@ export function useVoiceController(route: string) {
             if (!handsFree.current || (code !== 'no-speech' && code !== 'network')) stop()
           },
           onEnd() {
+            console.log('[VF-VOICE-DEBUG] useVoiceRecognition onEnd', { active, heard, failed })
             if (!active) return
             window.clearTimeout(startup)
             setRecognizing(false)

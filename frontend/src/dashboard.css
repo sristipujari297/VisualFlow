@@ -541,15 +541,27 @@ body {
 
 .module-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
+}
+
+@media (max-width: 1024px) {
+  .module-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .module-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .module-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 13.75rem;
+  min-height: 11.5rem;
   padding: 1.3rem 1.2rem 1.1rem;
   border: 1px solid rgba(255, 255, 255, 0.78);
   border-radius: 1.2rem;
