@@ -28,7 +28,7 @@ function serializeFloatingPanelOperation<T>(operation: () => Promise<T>): Promis
 }
 
 const VISUALFLOW_TAB_PATTERNS = [
-  'https://visual-flow-kappa.vercel.app/*',
+  'https://visualflow-two.vercel.app/*',
   'http://localhost:5173/*',
   'http://127.0.0.1:5173/*',
   'http://localhost:3000/*',
@@ -375,7 +375,7 @@ async function restorePersistedFloatingController(): Promise<void> {
   if (stored[FLOATING_CONTROLLER_ENABLED_KEY] === undefined) {
     await chrome.storage.local.set({ [FLOATING_CONTROLLER_ENABLED_KEY]: true });
   }
-  const origin = (stored[FLOATING_ORIGIN_STORAGE_KEY] as string | undefined) ?? 'https://visual-flow-kappa.vercel.app';
+  const origin = (stored[FLOATING_ORIGIN_STORAGE_KEY] as string | undefined) ?? 'https://visualflow-two.vercel.app';
   const activeTabs = await chrome.tabs.query({
     active: true,
     windowType: 'normal',
@@ -502,13 +502,13 @@ async function openFloatingControlWindowNow(
     return { success: false, open: false, error: 'Grant Website Access to display the controller on this webpage.' };
   }
   const state = await readStoredState();
-  let origin = 'https://visual-flow-kappa.vercel.app';
+  let origin = 'https://visualflow-two.vercel.app';
   try {
     origin = dashboardOrigin
       ? new URL(dashboardOrigin).origin
       : new URL(state.dashboardUrl).origin;
   } catch {
-    origin = 'https://visual-flow-kappa.vercel.app';
+    origin = 'https://visualflow-two.vercel.app';
   }
   const previous = await getFloatingWindowStatus();
   if (previous.open && typeof previous.tabId === 'number' && previous.tabId !== targetTab.id) {
@@ -608,7 +608,7 @@ chrome.tabs.onRemoved.addListener((closedTabId) => {
           lastFocusedWindow: true,
         }))[0];
         if (typeof active?.id === 'number' && isControllableWebUrl(active.url) && !isVisualFlowDashboardUrl(active.url)) {
-          const origin = (persistent[FLOATING_ORIGIN_STORAGE_KEY] as string | undefined) ?? 'https://visual-flow-kappa.vercel.app';
+          const origin = (persistent[FLOATING_ORIGIN_STORAGE_KEY] as string | undefined) ?? 'https://visualflow-two.vercel.app';
           await openFloatingControlWindow(origin, active.id);
           return;
         }
@@ -651,7 +651,7 @@ function reconcileFloatingController(tabId: number): Promise<void> {
       return;
     }
 
-    const origin = (stored[FLOATING_ORIGIN_STORAGE_KEY] as string | undefined) ?? 'https://visual-flow-kappa.vercel.app';
+    const origin = (stored[FLOATING_ORIGIN_STORAGE_KEY] as string | undefined) ?? 'https://visualflow-two.vercel.app';
     await openFloatingControlWindowNow(origin, tabId);
   });
 }
