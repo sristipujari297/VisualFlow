@@ -693,30 +693,32 @@ export const WebNavigator: React.FC = () => {
             onToggleLiveControl={handleToggleLiveControl}
           />
 
-          <QuickActionsCard
-            selectedActionId={selectedActionId}
-            disabled={controlsDisabled}
-            onTriggerAction={handleQuickAction}
-          />
+          {!isFloatingWindowOpen && <CameraPreview tracking={tracking} />}
 
-          <WebpageInteractionCard
-            disabled={interactionControlsDisabled}
-            extensionInstalled={extensionInstalled}
-            isConnected={isConnected}
-            clickableElements={clickableElements}
-            feedback={interactionFeedback}
-            onGetClickableElements={() => void handleGetClickableElements()}
-            onScrollUp={() => void handlePageScroll('SCROLL_UP')}
-            onScrollDown={() => void handlePageScroll('SCROLL_DOWN')}
-            onClickElementByIndex={(index) =>
-              void handleClickElementByIndex(index)
-            }
-          />
+          <div hidden>
+            <QuickActionsCard
+              selectedActionId={selectedActionId}
+              disabled={controlsDisabled}
+              onTriggerAction={handleQuickAction}
+            />
+
+            <WebpageInteractionCard
+              disabled={interactionControlsDisabled}
+              extensionInstalled={extensionInstalled}
+              isConnected={isConnected}
+              clickableElements={clickableElements}
+              feedback={interactionFeedback}
+              onGetClickableElements={() => void handleGetClickableElements()}
+              onScrollUp={() => void handlePageScroll('SCROLL_UP')}
+              onScrollDown={() => void handlePageScroll('SCROLL_DOWN')}
+              onClickElementByIndex={(index) =>
+                void handleClickElementByIndex(index)
+              }
+            />
+          </div>
         </div>
 
         <div className="flex flex-col gap-5 xl:col-span-5">
-          {!isFloatingWindowOpen && <CameraPreview tracking={tracking} />}
-
           <GestureShortcutsPanel
             isPaused={isPaused}
             onTogglePause={handleTogglePause}

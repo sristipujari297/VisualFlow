@@ -11,7 +11,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
-    <div className="relative flex min-h-screen w-full overflow-x-hidden bg-gradient-to-br from-[#F7EFF4] via-[#F2EFF7] to-[#ECE7F3] text-ink">
+    <div className="relative flex min-h-[100dvh] w-full overflow-x-clip bg-gradient-to-br from-[#F7EFF4] via-[#F2EFF7] to-[#ECE7F3] text-ink">
       {/* Subtle ambient background wave at bottom right */}
       <svg
         className="pointer-events-none fixed bottom-0 right-0 z-0 h-36 w-full text-[#E5DFEE]"
