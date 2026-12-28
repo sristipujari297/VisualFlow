@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ArrowRight, ArrowUpRight, Search, Settings } from 'lucide-react'
 import AccountDropdown from '../components/common/AccountDropdown'
 import CommandPreview from '../components/controls/CommandPreview'
 import { useAuth } from '../contexts/AuthContext'
 import { getCalibrationRecords } from '../services/calibrationService'
+import { getExtensionControlState } from '../services/extensionBridge'
 import { getUserProfile } from '../services/profileService'
 
 import type { ReactNode } from 'react'
@@ -11,7 +13,7 @@ import type { ReactNode } from 'react'
 interface StatusItem {
   id: string
   label: string
-  statusText: 'Not set up' | 'Set up done' | 'Not connected' | 'Checking...' | 'Unavailable'
+  statusText: 'Not set up' | 'Set up done' | 'Connected' | 'Not connected' | 'Checking...' | 'Unavailable'
   isReady?: boolean
   icon: ReactNode
 }
@@ -182,6 +184,48 @@ export default function Dashboard() {
     handDone: false,
     voiceDone: false,
   })
+  const [isExtensionConnected, setIsExtensionConnected] = useState(false)
+
+  useEffect(() => {
+    let active = true
+
+    const checkExtensionConnection = async () => {
+      try {
+        await getExtensionControlState()
+        if (active) setIsExtensionConnected(true)
+      } catch {
+        if (active) setIsExtensionConnected(false)
+      }
+    }
+
+    const handleExtensionState = () => {
+      if (active) setIsExtensionConnected(true)
+    }
+
+    void checkExtensionConnection()
+    const timer = window.setInterval(() => {
+      void checkExtensionConnection()
+    }, 4000)
+
+    const observer = new MutationObserver(() => {
+      void checkExtensionConnection()
+    })
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-visualflow-extension'],
+    })
+
+    window.addEventListener('visualflow:extension-state', handleExtensionState)
+    window.addEventListener('focus', checkExtensionConnection)
+
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      observer.disconnect()
+      window.removeEventListener('visualflow:extension-state', handleExtensionState)
+      window.removeEventListener('focus', checkExtensionConnection)
+    }
+  }, [])
 
   useEffect(() => {
     if (authLoading || !user) return
@@ -305,7 +349,11 @@ export default function Dashboard() {
 
           <span className="status-divider" aria-hidden="true" />
 
-          <StatusChip {...extensionStatus} />
+          <StatusChip
+            {...extensionStatus}
+            statusText={isExtensionConnected ? 'Connected' : 'Not connected'}
+            isReady={isExtensionConnected}
+          />
         </div>
       </header>
 
@@ -359,7 +407,22 @@ export default function Dashboard() {
           })}
         </div>
       </section>
-      <div className="vf-links"><a href="#search">Smart Search ↗</a><a href="#settings">Settings</a></div>
+      <div className="vf-links">
+        <a href="#search">
+          <span className="vf-links__label">
+            <Search size={18} strokeWidth={2} aria-hidden="true" />
+            <span>Smart Search</span>
+          </span>
+          <ArrowUpRight size={18} strokeWidth={2} aria-hidden="true" />
+        </a>
+        <a href="#settings">
+          <span className="vf-links__label">
+            <Settings size={18} strokeWidth={2} aria-hidden="true" />
+            <span>Settings</span>
+          </span>
+          <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
+        </a>
+      </div>
       <CommandPreview />
     </main>
   )

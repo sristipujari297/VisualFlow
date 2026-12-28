@@ -8,10 +8,8 @@ import {
   Globe,
   Crosshair,
   Settings,
-  Square,
   X,
 } from 'lucide-react'
-import { stopSpeaking } from '../../inputs/voice/TextToSpeech'
 import type { ReactNode } from 'react'
 
 interface SidebarProps {
@@ -225,21 +223,6 @@ export function Sidebar({
             )}
           </div>
         </nav>
-
-        <button
-          type="button"
-          className="nav-item"
-          onClick={() => stopSpeaking()}
-          title="Stop speaking"
-          aria-label="Stop speaking"
-        >
-          <span className="nav-item__icon">
-            <Square />
-          </span>
-          <span className="nav-item__label">
-            Stop speaking
-          </span>
-        </button>
       </aside>
     </>
   )
