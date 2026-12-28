@@ -161,7 +161,7 @@ export const GestureShortcutsPanel: React.FC<GestureShortcutsPanelProps> = ({
   onTogglePause,
 }) => {
   return (
-    <div className="flex h-full flex-col justify-between gap-4 rounded-[26px] border border-white/80 bg-card/95 p-4 shadow-soft sm:p-5">
+    <div className="flex flex-col gap-4 rounded-[26px] border border-white/80 bg-card/95 p-4 shadow-soft sm:p-5">
       {/* 5. Gesture Shortcuts Card */}
       <section
         aria-label="Gesture Shortcuts"
