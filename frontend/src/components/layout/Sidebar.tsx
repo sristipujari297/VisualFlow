@@ -144,7 +144,7 @@ export function Sidebar({
           'sidebar',
           collapsed ? 'sidebar--collapsed' : '',
           hasMobileControls
-            ? `fixed inset-y-0 left-0 z-40 transition-transform duration-300 lg:static lg:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'
+            ? `fixed inset-y-0 left-0 z-40 transition-transform duration-300 lg:sticky lg:top-0 lg:bottom-auto lg:h-[100dvh] lg:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'
             }`
             : '',
         ].join(' ')}
