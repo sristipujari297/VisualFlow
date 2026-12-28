@@ -4,7 +4,7 @@ import {
 } from '../communication/messageTypes';
 
 const DASHBOARD_URL_PREFIXES = [
-  'https://visual-flow-kappa.vercel.app',
+  'https://visualflow-two.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:3000',
