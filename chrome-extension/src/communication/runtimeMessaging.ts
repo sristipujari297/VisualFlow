@@ -106,7 +106,7 @@ export async function checkVisualFlowConnection(): Promise<ConnectionCheckResult
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 1800);
   try {
-    const response = await fetch('http://localhost:5173', {
+    const response = await fetch('https://visual-flow-kappa.vercel.app', {
       method: 'GET',
       cache: 'no-store',
       signal: controller.signal,

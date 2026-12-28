@@ -272,8 +272,8 @@ export interface PageScrollResult {
 }
 
 
-export const DEFAULT_DASHBOARD_URL = 'http://localhost:5173/web';
-export const DEFAULT_SETTINGS_URL = 'http://localhost:5173/settings';
+export const DEFAULT_DASHBOARD_URL = 'https://visual-flow-kappa.vercel.app/web';
+export const DEFAULT_SETTINGS_URL = 'https://visual-flow-kappa.vercel.app/settings';
 
 export const DEFAULT_CONTROL_STATE: ExtensionControlState = {
   controlsEnabled: true,

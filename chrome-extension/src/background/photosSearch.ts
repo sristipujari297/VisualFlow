@@ -63,7 +63,8 @@ const fail = (error: string): Outcome => ({ success: false, error });
 export async function searchPhotos(message: Request, sender: chrome.runtime.MessageSender): Promise<Outcome> {
   const { requestId, query } = message;
   if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !sender.tab ||
-      !/^http:\/\/(localhost|127\.0\.0\.1):(5173|5174|3000)$/.test(sender.origin || '') ||
+      (!/^http:\/\/(localhost|127\.0\.0\.1):(5173|5174|3000)$/.test(sender.origin || '') &&
+        sender.origin !== 'https://visual-flow-kappa.vercel.app') ||
       !sender.url?.startsWith(sender.origin + '/') ||
       typeof requestId !== 'string' || !requestId.trim() || requestId.length > 128 ||
       typeof query !== 'string' || query.length > 500 || !/[\p{L}\p{N}\p{So}]/u.test(query) ||

@@ -1,5 +1,5 @@
 const HOST_ID = 'visualflow-live-controller';
-const DEFAULT_ORIGIN = 'http://localhost:5173';
+const DEFAULT_ORIGIN = 'https://visual-flow-kappa.vercel.app';
 
 let host: HTMLDivElement | null = null;
 let frame: HTMLIFrameElement | null = null;
