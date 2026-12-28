@@ -21,7 +21,6 @@ export function usePanelVoice(enabled: boolean) {
     function update(event: MessageEvent) {
       const packet = receive(event)
       if (packet?.type !== 'state') return
-      console.log('[VF-VOICE-DEBUG] usePanelVoice state response received', { status: packet.state.status, enabled: packet.state.enabled })
       setState(packet.state)
       clearTimeout(expiry)
       expiry = window.setTimeout(() => setState(disconnected), 4500)

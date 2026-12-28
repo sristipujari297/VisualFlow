@@ -30,5 +30,8 @@ export function validWebRequest(input: unknown): input is WebRequest {
 }
 
 export function controllerOrigin(origin: string) {
-  return /^http:\/\/(localhost|127\.0\.0\.1):(5173|5174|3000)$/.test(origin)
+  return (
+    origin === 'https://visual-flow-kappa.vercel.app' ||
+    /^http:\/\/(localhost|127\.0\.0\.1):(5173|5174|3000)$/.test(origin)
+  )
 }
