@@ -8,6 +8,8 @@ import AdmZip from 'adm-zip';
 
 const DEFAULT_TIMEOUT_MS = 45_000;
 const DEFAULT_MAX_CONCURRENT = 2;
+const MAX_ZIP_ENTRIES = 2000;
+const MAX_UNCOMPRESSED_SIZE_BYTES = 150 * 1024 * 1024;
 
 let activeConversions = 0;
 
@@ -49,7 +51,48 @@ function getMaxConcurrent(): number {
 export function validatePptxStructure(filePath: string): void {
   try {
     const zip = new AdmZip(filePath);
-    const entries = new Set(zip.getEntries().map((e) => e.entryName));
+    const rawEntries = zip.getEntries();
+
+    if (rawEntries.length > MAX_ZIP_ENTRIES) {
+      throw new ConversionError(
+        'Presentation archive contains too many entries.',
+        400
+      );
+    }
+
+    let totalUncompressedBytes = 0;
+    const entries = new Set<string>();
+
+    for (const entry of rawEntries) {
+      const name = entry.entryName;
+      if (name.includes('..') || path.isAbsolute(name)) {
+        throw new ConversionError(
+          'Invalid PPTX archive: unsafe entry path detected.',
+          400
+        );
+      }
+
+      if (entry.header.size > MAX_UNCOMPRESSED_SIZE_BYTES) {
+        throw new ConversionError(
+          'Presentation archive exceeds the maximum allowed uncompressed size.',
+          400
+        );
+      }
+
+      if (!entry.isDirectory) {
+        const data = entry.getData();
+        totalUncompressedBytes += data.length;
+        if (totalUncompressedBytes > MAX_UNCOMPRESSED_SIZE_BYTES) {
+          throw new ConversionError(
+            'Presentation archive exceeds the maximum allowed uncompressed size.',
+            400
+          );
+        }
+      }
+
+      entries.add(name);
+    }
+
     if (
       !entries.has('[Content_Types].xml') ||
       !entries.has('ppt/presentation.xml')

@@ -1,3 +1,5 @@
+import { supabase } from './supabase';
+
 const DEFAULT_API_BASE_URL = 'http://localhost:5000';
 
 export function getApiBaseUrl(): string {
@@ -9,6 +11,15 @@ export async function convertPptxToPdf(
   file: File,
   signal?: AbortSignal
 ): Promise<File> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const accessToken = session?.access_token;
+
+  if (!accessToken) {
+    throw new Error('Please sign in to convert presentations.');
+  }
+
   const formData = new FormData();
   formData.append('file', file);
 
@@ -16,6 +27,9 @@ export async function convertPptxToPdf(
   try {
     response = await fetch(`${getApiBaseUrl()}/api/documents/convert`, {
       method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
       body: formData,
       signal,
     });

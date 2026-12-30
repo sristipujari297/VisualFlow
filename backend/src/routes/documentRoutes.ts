@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import { convertDocument } from '../controllers/documentController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
@@ -30,10 +32,34 @@ const upload = multer({
   },
 });
 
-/**
- * Local-development-only PPTX-to-PDF conversion endpoint.
- * Production deployment requires authentication, rate limiting, and isolated conversion workers.
- */
-router.post('/convert', upload.single('file'), convertDocument);
+const rateLimitWindowMs = Number.parseInt(
+  process.env.RATE_LIMIT_WINDOW_MS ?? '900000',
+  10
+);
+const rateLimitMax = Number.parseInt(
+  process.env.RATE_LIMIT_MAX_REQUESTS ?? '20',
+  10
+);
+
+const conversionRateLimiter = rateLimit({
+  windowMs:
+    Number.isFinite(rateLimitWindowMs) && rateLimitWindowMs > 0
+      ? rateLimitWindowMs
+      : 900_000,
+  max: Number.isFinite(rateLimitMax) && rateLimitMax > 0 ? rateLimitMax : 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Too many conversion requests. Please try again later.',
+  },
+});
+
+router.post(
+  '/convert',
+  requireAuth,
+  conversionRateLimiter,
+  upload.single('file'),
+  convertDocument
+);
 
 export default router;
