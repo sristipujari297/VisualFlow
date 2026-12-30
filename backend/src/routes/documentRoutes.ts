@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import { convertDocument } from '../controllers/documentController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
