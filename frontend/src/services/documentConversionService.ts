@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE_URL = 'http://localhost:5000';
+const DEFAULT_API_BASE_URL = 'https://visualflow-backend.onrender.com';
 
 export function getApiBaseUrl(): string {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
@@ -24,7 +24,7 @@ export async function convertPptxToPdf(
       throw err;
     }
     throw new Error(
-      'Unable to reach the conversion server. Make sure the backend is running on localhost:5000.'
+      'Unable to reach the conversion server. Please check the backend connection and try again.'
     );
   }
 
