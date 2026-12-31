@@ -9,6 +9,7 @@
     "scripting"
   ],
   "host_permissions": [
+    "https://visualflow.cv/*",
     "https://visualflow-two.vercel.app/*",
     "https://photos.google.com/*",
     "http://localhost:5173/*",
@@ -32,6 +33,7 @@
   "content_scripts": [
     {
       "matches": [
+        "https://visualflow.cv/*",
         "https://visualflow-two.vercel.app/*",
         "http://localhost:5173/*",
         "http://127.0.0.1:5173/*",

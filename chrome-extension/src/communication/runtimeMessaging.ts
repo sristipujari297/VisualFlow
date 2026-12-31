@@ -106,7 +106,7 @@ export async function checkVisualFlowConnection(): Promise<ConnectionCheckResult
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 1800);
   try {
-    const response = await fetch('https://visualflow-two.vercel.app', {
+    const response = await fetch('https://visualflow.cv', {
       method: 'GET',
       cache: 'no-store',
       signal: controller.signal,
