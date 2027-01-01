@@ -61,6 +61,11 @@ async function resolveFloatingOrigin(
   } catch {
     // Fall back to stored or default origin
   }
+  // Older builds saved the development server even on production installs.
+  // An active development tab still takes priority above.
+  if (fallbackOrigin === 'http://localhost:5173') {
+    return new URL(DEFAULT_CONTROL_STATE.dashboardUrl).origin;
+  }
   return fallbackOrigin ?? 'https://visualflow.cv';
 }
 
@@ -73,6 +78,9 @@ async function readStoredState(): Promise<ExtensionControlState> {
   return {
     ...DEFAULT_CONTROL_STATE,
     ...existing,
+    dashboardUrl: existing.dashboardUrl === 'http://localhost:5173/web'
+      ? DEFAULT_CONTROL_STATE.dashboardUrl
+      : existing.dashboardUrl ?? DEFAULT_CONTROL_STATE.dashboardUrl,
     inputs: {
       ...DEFAULT_CONTROL_STATE.inputs,
       ...(existing.inputs ?? {}),
