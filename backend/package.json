@@ -10,11 +10,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "adm-zip": "^0.5.16",
+    "@supabase/supabase-js": "^2.121.0",
+    "adm-zip": "^0.7.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
-    "multer": "^1.4.5-lts.1"
+    "express-rate-limit": "^8.7.6",
+    "multer": "^2.5.0"
   },
   "devDependencies": {
     "@types/adm-zip": "^0.5.7",

@@ -7,6 +7,10 @@ import { ConversionError } from './services/documentConversionService.js';
 
 const app = express();
 
+if (process.env.TRUST_PROXY?.trim() === 'loopback') {
+  app.set('trust proxy', 'loopback');
+}
+
 const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
 
 app.use(

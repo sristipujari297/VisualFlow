@@ -272,8 +272,8 @@ export interface PageScrollResult {
 }
 
 
-export const DEFAULT_DASHBOARD_URL = 'https://visualflow-two.vercel.app/web';
-export const DEFAULT_SETTINGS_URL = 'https://visualflow-two.vercel.app/settings';
+export const DEFAULT_DASHBOARD_URL = 'https://visualflow.cv/web';
+export const DEFAULT_SETTINGS_URL = 'https://visualflow.cv/settings';
 
 export const DEFAULT_CONTROL_STATE: ExtensionControlState = {
   controlsEnabled: true,

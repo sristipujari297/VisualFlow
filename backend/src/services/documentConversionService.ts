@@ -1,13 +1,17 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import AdmZip from 'adm-zip';
+import type { Readable } from 'node:stream';
+import { Worker } from 'node:worker_threads';
 
 const DEFAULT_TIMEOUT_MS = 45_000;
 const DEFAULT_MAX_CONCURRENT = 2;
+const DEFAULT_MAX_OUTPUT_PDF_MB = 50;
+const VALIDATION_TIMEOUT_MS = 10_000;
+const MAX_STDIO_BYTES = 64 * 1024;
 
 let activeConversions = 0;
 
@@ -46,26 +50,122 @@ function getMaxConcurrent(): number {
     : DEFAULT_MAX_CONCURRENT;
 }
 
-export function validatePptxStructure(filePath: string): void {
-  try {
-    const zip = new AdmZip(filePath);
-    const entries = new Set(zip.getEntries().map((e) => e.entryName));
-    if (
-      !entries.has('[Content_Types].xml') ||
-      !entries.has('ppt/presentation.xml')
-    ) {
-      throw new ConversionError(
-        'Invalid PPTX file structure. Please upload a valid .pptx presentation.',
-        400
+function isBwrapEnabled(): boolean {
+  return process.env.ENABLE_BWRAP_SANDBOX?.trim().toLowerCase() === 'true';
+}
+
+function getBwrapPath(): string {
+  return process.env.BWRAP_PATH?.trim() || '/usr/bin/bwrap';
+}
+
+function getMaxOutputPdfBytes(): number {
+  const parsed = Number.parseInt(
+    process.env.MAX_OUTPUT_PDF_SIZE_MB ?? '',
+    10
+  );
+  const mb =
+    Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_OUTPUT_PDF_MB;
+  return mb * 1024 * 1024;
+}
+
+export async function validatePptxStructure(filePath: string): Promise<void> {
+  const workerUrl = new URL('../workers/pptxValidateWorker.js', import.meta.url);
+
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const worker = new Worker(workerUrl, {
+      workerData: { filePath },
+      resourceLimits: {
+        maxOldGenerationSizeMb: 64,
+        maxYoungGenerationSizeMb: 16,
+      },
+    });
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      void worker.terminate();
+      reject(
+        new ConversionError(
+          'PPTX validation timed out. The archive may be malformed or too complex.',
+          400
+        )
       );
-    }
-  } catch (err) {
-    if (err instanceof ConversionError) throw err;
-    throw new ConversionError(
-      'Unable to read PPTX file. The file may be corrupted or not a valid .pptx archive.',
-      400
+    }, VALIDATION_TIMEOUT_MS);
+
+    worker.on(
+      'message',
+      (result: { ok: boolean; error?: string; statusCode?: number }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (result.ok) {
+          resolve();
+        } else {
+          reject(
+            new ConversionError(
+              result.error || 'Invalid PPTX file.',
+              result.statusCode || 400
+            )
+          );
+        }
+      }
     );
+
+    worker.on('error', () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(
+        new ConversionError(
+          'PPTX validation failed due to archive resource limits.',
+          400
+        )
+      );
+    });
+
+    worker.on('exit', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (code !== 0) {
+        reject(
+          new ConversionError(
+            'Unable to validate PPTX archive.',
+            400
+          )
+        );
+      }
+    });
+  });
+}
+
+function killProcessTree(child: ChildProcess): void {
+  if (!child.pid) return;
+  try {
+    if (process.platform === 'win32') {
+      child.kill('SIGKILL');
+    } else {
+      process.kill(-child.pid, 'SIGKILL');
+    }
+  } catch {
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      // Process already exited
+    }
   }
+}
+
+function drainStreamWithCap(stream: Readable | null): void {
+  if (!stream) return;
+  let bytes = 0;
+  stream.on('data', (chunk: Buffer) => {
+    bytes += chunk.length;
+    if (bytes > MAX_STDIO_BYTES) {
+      stream.destroy();
+    }
+  });
 }
 
 async function runLibreOffice(
@@ -75,37 +175,125 @@ async function runLibreOffice(
   profileDir: string,
   timeoutMs: number
 ): Promise<void> {
-  const profileUrl = pathToFileURL(profileDir).href;
-  const args = [
-    '--headless',
-    '--norestore',
-    '--nolockcheck',
-    `-env:UserInstallation=${profileUrl}`,
-    '--convert-to',
-    'pdf',
-    '--outdir',
-    outputDir,
-    inputPath,
-  ];
+  const useBwrap = isBwrapEnabled();
+  if (useBwrap && process.platform !== 'linux') {
+    throw new ConversionError(
+      'Bubblewrap sandboxing is enabled but only supported on Linux.',
+      500
+    );
+  }
+
+  let command = sofficePath;
+  let args: string[];
+
+  if (useBwrap) {
+    const inputFilename = path.basename(inputPath);
+    command = getBwrapPath();
+    args = [
+      '--unshare-net',
+      '--unshare-pid',
+      '--unshare-ipc',
+      '--unshare-uts',
+      '--die-with-parent',
+      '--new-session',
+      '--ro-bind',
+      '/usr',
+      '/usr',
+      '--ro-bind',
+      '/lib',
+      '/lib',
+      '--ro-bind-try',
+      '/lib64',
+      '/lib64',
+      '--ro-bind-try',
+      '/etc/fonts',
+      '/etc/fonts',
+      '--ro-bind-try',
+      '/etc/ld.so.cache',
+      '/etc/ld.so.cache',
+      '--ro-bind-try',
+      '/etc/ld.so.conf',
+      '/etc/ld.so.conf',
+      '--ro-bind-try',
+      '/etc/ld.so.conf.d',
+      '/etc/ld.so.conf.d',
+      '--ro-bind-try',
+      '/etc/localtime',
+      '/etc/localtime',
+      '--ro-bind-try',
+      '/etc/libreoffice',
+      '/etc/libreoffice',
+      '--ro-bind-try',
+      '/bin',
+      '/bin',
+      '--ro-bind-try',
+      '/sbin',
+      '/sbin',
+      '--proc',
+      '/proc',
+      '--dev',
+      '/dev',
+      '--tmpfs',
+      '/tmp',
+      '--bind',
+      outputDir,
+      '/work',
+      '--clearenv',
+      '--setenv',
+      'HOME',
+      '/tmp',
+      '--setenv',
+      'TMPDIR',
+      '/tmp',
+      '--setenv',
+      'PATH',
+      '/usr/bin:/bin',
+      '--setenv',
+      'LANG',
+      'C.UTF-8',
+      '--',
+      sofficePath,
+      '--headless',
+      '--norestore',
+      '--nolockcheck',
+      '-env:UserInstallation=file:///tmp/lo-profile',
+      '--convert-to',
+      'pdf',
+      '--outdir',
+      '/work',
+      `/work/${inputFilename}`,
+    ];
+  } else {
+    const profileUrl = pathToFileURL(profileDir).href;
+    args = [
+      '--headless',
+      '--norestore',
+      '--nolockcheck',
+      `-env:UserInstallation=${profileUrl}`,
+      '--convert-to',
+      'pdf',
+      '--outdir',
+      outputDir,
+      inputPath,
+    ];
+  }
 
   await new Promise<void>((resolve, reject) => {
     let settled = false;
-    const child = spawn(sofficePath, args, {
+    let timedOut = false;
+    const child = spawn(command, args, {
       shell: false,
       windowsHide: true,
+      detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
+    drainStreamWithCap(child.stdout);
+    drainStreamWithCap(child.stderr);
+
     const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      child.kill('SIGKILL');
-      reject(
-        new ConversionError(
-          'Document conversion timed out. Please try a smaller presentation.',
-          504
-        )
-      );
+      timedOut = true;
+      killProcessTree(child);
     }, timeoutMs);
 
     child.on('error', (err: NodeJS.ErrnoException) => {
@@ -115,7 +303,9 @@ async function runLibreOffice(
       if (err.code === 'ENOENT') {
         reject(
           new ConversionError(
-            'LibreOffice is not installed or LIBREOFFICE_PATH is not configured correctly.',
+            useBwrap
+              ? 'Bubblewrap or LibreOffice executable not found.'
+              : 'LibreOffice is not installed or LIBREOFFICE_PATH is not configured correctly.',
             503
           )
         );
@@ -128,7 +318,14 @@ async function runLibreOffice(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (code === 0) {
+      if (timedOut) {
+        reject(
+          new ConversionError(
+            'Document conversion timed out. Please try a smaller presentation.',
+            504
+          )
+        );
+      } else if (code === 0) {
         resolve();
       } else {
         reject(
@@ -153,8 +350,6 @@ export async function convertPptxToPdf(
     );
   }
 
-  validatePptxStructure(uploadedFilePath);
-
   const workDir = path.join(
     os.tmpdir(),
     `visualflow-convert-${crypto.randomUUID()}`
@@ -166,6 +361,8 @@ export async function convertPptxToPdf(
   activeConversions += 1;
 
   try {
+    await validatePptxStructure(uploadedFilePath);
+
     await fs.mkdir(profileDir, { recursive: true });
     await fs.copyFile(uploadedFilePath, safeInputPath);
 
@@ -176,6 +373,21 @@ export async function convertPptxToPdf(
       profileDir,
       getTimeoutMs()
     );
+
+    const pdfStat = await fs.stat(expectedPdfPath).catch(() => null);
+    if (!pdfStat) {
+      throw new ConversionError(
+        'Conversion completed but did not produce a valid PDF.',
+        500
+      );
+    }
+
+    if (pdfStat.size > getMaxOutputPdfBytes()) {
+      throw new ConversionError(
+        'Converted PDF exceeds the maximum allowed output size.',
+        413
+      );
+    }
 
     const pdfBuffer = await fs.readFile(expectedPdfPath).catch(() => null);
     if (

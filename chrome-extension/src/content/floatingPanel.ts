@@ -1,5 +1,5 @@
 const HOST_ID = 'visualflow-live-controller';
-const DEFAULT_ORIGIN = 'https://visualflow-two.vercel.app';
+const DEFAULT_ORIGIN = 'https://visualflow.cv';
 
 let host: HTMLDivElement | null = null;
 let frame: HTMLIFrameElement | null = null;
